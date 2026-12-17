@@ -452,7 +452,8 @@
       polvere: [], polvereTimer: 0,
       scintille: [],
       confetti: [],
-      stormo: null, stormoTimer: 4
+      stormo: null, stormoTimer: 4,
+      _ticTac: false                      /* tic-tac audio negli ultimi 400 m */
     };
 
     var OTTO_W = 34, OTTO_H = 58;
@@ -483,6 +484,7 @@
     /* ---------------- input: UN SOLO GESTO (tap = salto) ---------------- */
     function _premi(e) {
       if (e && e.preventDefault) e.preventDefault();
+      if (window.H2_AUDIO) H2_AUDIO.avvia();   /* parte al primo tap */
       if (S.finita) return;
       S.premuto = true;
       if (!S.inAria) {
@@ -490,6 +492,7 @@
         S.vy = -H2_CONFIG.SALTO_V0;
         S.salti++;
         S.squash = 0.78;
+        if (window.H2_AUDIO) H2_AUDIO.salto();
       }
     }
     function _rilascia() {
@@ -499,6 +502,7 @@
     canvas.addEventListener("pointerdown", _premi);
     window.addEventListener("pointerup", _rilascia);
     window.addEventListener("keydown", function (e) {
+      if (e.code === "KeyH" && window.H2_AUDIO) { H2_AUDIO.toggleMute(); return; }
       if (e.code === "Space" || e.code === "ArrowUp") { if (!e.repeat) _premi(e); }
     });
     window.addEventListener("keyup", function (e) {
@@ -564,7 +568,9 @@
     function _chiudi(risolto) {
       if (S.finita) return;
       S.finita = true;
-      if (risolto) _spawnConfetti();
+      if (risolto) { _spawnConfetti(); if (window.H2_AUDIO) H2_AUDIO.traguardo(); }
+      else if (window.H2_AUDIO) H2_AUDIO.morte();
+      if (window.H2_AUDIO) setTimeout(H2_AUDIO.ferma, 2500);
       var distanza = Math.round(S.metro);
       var punti = Math.min(50, Math.round(distanza / H2_CONFIG.TRAGUARDO_M * 50)) +
                   Math.min(30, S.ostacoli_superati * 2) +
@@ -613,6 +619,7 @@
           S.ySalto = 0; S.vy = 0; S.inAria = false;
           S.squash = 1.25;
           _spawnPolvere(6, H2_CONFIG.OTTO_X + 10, S.yTerreno);
+          if (window.H2_AUDIO) H2_AUDIO.atterraggio();
         }
       } else {
         /* a terra: se il suolo manca (buca), cade */
@@ -678,6 +685,14 @@
       if (!S.desertoAnnunciato && S.metro >= H2_CONFIG.ZONA_DESERTO_M) {
         S.desertoAnnunciato = true;
         S.bannerMs = H2_CONFIG.DURATA_BANNER_MS / 1000;
+        if (window.H2_AUDIO) { H2_AUDIO.zona("deserto"); H2_AUDIO.bannerZona(); }
+      }
+      if (S.bannerMs > 0) S.bannerMs -= dt;
+
+      /* tic-tac di tensione negli ultimi 400 m */
+      if (S.metro > 2200 && !S._ticTac) {
+        S._ticTac = true;
+        if (window.H2_AUDIO) H2_AUDIO.fine(true);
       }
       if (S.bannerMs > 0) S.bannerMs -= dt;
 
@@ -717,6 +732,7 @@
           mo.presa = true;
           S.monetine++;
           _spawnScintille(mx, my);
+          if (window.H2_AUDIO) H2_AUDIO.monetina();
         }
       }
 
@@ -1033,6 +1049,15 @@
       ctx.strokeText("\uD83E\uDE99 " + S.monetine + " (+" + mo + ")", 10, 40);
       ctx.fillStyle = "#dcae3e";
       ctx.fillText("\uD83E\uDE99 " + S.monetine + " (+" + mo + ")", 10, 40);
+
+      /* indicatore audio */
+      if (window.H2_AUDIO) {
+        ctx.fillStyle = "rgba(30,30,36,0.55)";
+        ctx.font = "11px 'Segoe UI', sans-serif";
+        ctx.fillText(window.H2_AUDIO.eMuto()
+          ? "[H] audio OFF"
+          : "[H] audio ON", 10, H2_CONFIG.ALTEZZA - 10);
+      }
 
       if (S.bannerMs > 0) {
         var alpha = Math.min(1, S.bannerMs / 0.5);

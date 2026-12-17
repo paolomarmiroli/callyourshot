@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Brick Breaker — prova</title>
+<style>
+  *{box-sizing:border-box;}
+  body{background:#14121f;color:#efedf7;display:flex;justify-content:center;
+       padding:16px;font-family:system-ui,sans-serif;margin:0;}
+  #cornice{width:100%;max-width:380px;}
+  canvas{display:block;width:100%;height:auto;border-radius:12px;}
+</style>
+</head>
+<body>
+<div id="cornice"></div>
+
+<script src="../hurdles/audio.js"></script>
+<script src="brickbreaker.js"></script>
+<script>
+  var seed = 12345;
+  var q = new URLSearchParams(location.search).get("seed");
+  if (q) seed = parseInt(q, 10) || seed;
+
+  window.avviaBrickBreaker(seed, function (r) {
+    console.log("RISULTATO:", r);
+  });
+</script>
+</body>
+</html> 
