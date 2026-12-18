@@ -134,6 +134,16 @@ function _caricaHurdles(){
   if(!_hPromessa) _hPromessa=_caricaScript("js/hurdles/hurdles.js");
   return _hPromessa;
 }
+/* ---------- Brick Breaker: caricamento on demand ---------- */
+let _bbPromessa=null;
+function _caricaBrickBreaker(){
+  if(!_bbPromessa){
+    _bbPromessa=(window.H2_AUDIO?Promise.resolve():_caricaScript("js/hurdles/audio.js"))
+      .catch(function(){ /* audio opzionale: senza audio il gioco gira lo stesso */ })
+      .then(function(){ return _caricaScript("js/brickbreaker/brickbreaker.js"); });
+  }
+  return _bbPromessa;
+}
 function _simulaHurdles(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+57);
   const vittoria=rnd()<amico.accuratezza;
@@ -203,8 +213,27 @@ const REGISTRO_GIOCHI = [
 
   /* --- SLOT REALI RIMASTI (stub) --- */
   _stubGiochi("poppedbubbles","g_poppedbubbles_nome","g_poppedbubbles_desc","g_poppedbubbles_teaser"),
-  _stubGiochi("brickbreaker","g_brickbreaker_nome","g_brickbreaker_desc","g_brickbreaker_teaser"),
-
+  { /* --- BRICK BREAKER: GIOCO VERO (M3.1) --- */
+    id:"brickbreaker",
+    nome:S("g_brickbreaker_nome"), descrizione:S("g_brickbreaker_desc"), teaser:S("g_brickbreaker_teaser"),
+    monta:function(contenitore, seed, fine){
+      contenitore.innerHTML="";
+      contenitore.style.padding="0";
+      const attesa=document.createElement("div"); attesa.className="stub";
+      attesa.textContent="Caricamento…";
+      contenitore.appendChild(attesa);
+      _caricaBrickBreaker().then(function(){
+        if(typeof window.avviaBrickBreaker==="function"){
+          window.avviaBrickBreaker(seed, fine, contenitore);
+        }else{
+          attesa.textContent="[Brick Breaker] avviaBrickBreaker non trovata: verificare js/brickbreaker/brickbreaker.js";
+        }
+      }).catch(function(e){
+        attesa.textContent="[Brick Breaker] errore di caricamento: "+e.message;
+      });
+    },
+    simulaAmico:function(seed, amico){ return _simulaGenerica(seed, amico); }
+  },
   { /* --- SKY STREAK: GIOCO VERO (M1) --- */
     id:"skystreak",
     nome:S("g_skystreak_nome"), descrizione:S("g_skystreak_desc"), teaser:S("g_skystreak_teaser"),
