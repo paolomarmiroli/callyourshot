@@ -34,8 +34,8 @@
     BARRA_W: 64, BARRA_H: 12,
     BARRA_W_LARGA: 90,
     PALLOLA_R: 6,
-    VEL_PALLA_PX: 230,
-    VEL_MAX_PX: 380,
+    VEL_PALLA_PX: 265,
+    VEL_MAX_PX: 420,
     RAMP_VEL: 0.05,
     VITE_INIZIALI: 2,
     TETTO_TEMPO_S: 480,            /* 8 minuti */
