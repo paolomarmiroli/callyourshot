@@ -134,6 +134,18 @@ function _caricaHurdles(){
   if(!_hPromessa) _hPromessa=_caricaScript("js/hurdles/hurdles.js");
   return _hPromessa;
 }
+
+/* ---------- Clever Mole: caricamento on demand ---------- */
+let _cmPromessa=null;
+function _caricaCleverMole(){
+  if(!_cmPromessa){
+    _cmPromessa=(window.H2_AUDIO?Promise.resolve():_caricaScript("js/hurdles/audio.js"))
+      .catch(function(){ /* audio opzionale */ })
+      .then(function(){ return _caricaScript("js/clevermole/clevermole.js"); });
+  }
+  return _cmPromessa;
+}
+
 /* ---------- Brick Breaker: caricamento on demand ---------- */
 let _bbPromessa=null;
 function _caricaBrickBreaker(){
@@ -210,6 +222,28 @@ const REGISTRO_GIOCHI = [
     },
     simulaAmico:function(seed, amico){ return _simulaHurdles(seed, amico); }
   },
+
+  { /* --- CLEVER MOLE: GIOCO VERO (M4.1) --- */
+    id:"clevermole",
+    nome:S("g_clevermole_nome"), descrizione:S("g_clevermole_desc"), teaser:S("g_clevermole_teaser"),
+    monta:function(contenitore, seed, fine){
+      contenitore.innerHTML="";
+      contenitore.style.padding="0";
+      const attesa=document.createElement("div"); attesa.className="stub";
+      attesa.textContent="Caricamento…";
+      contenitore.appendChild(attesa);
+      _caricaCleverMole().then(function(){
+        if(typeof window.avviaCleverMole==="function"){
+          window.avviaCleverMole(seed, fine, contenitore);
+        }else{
+          attesa.textContent="[Clever Mole] avviaCleverMole non trovata: verificare js/clevermole/clevermole.js";
+        }
+      }).catch(function(e){
+        attesa.textContent="[Clever Mole] errore di caricamento: "+e.message;
+      });
+    },
+    simulaAmico:function(seed, amico){ return _simulaGenerica(seed, amico); }
+  },  
 
   /* --- SLOT REALI RIMASTI (stub) --- */
   _stubGiochi("poppedbubbles","g_poppedbubbles_nome","g_poppedbubbles_desc","g_poppedbubbles_teaser"),
