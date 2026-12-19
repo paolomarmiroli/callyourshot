@@ -33,7 +33,7 @@
     PX_PER_M: 12,                 /* 12 px = 1 m */
     DISTANZA_TRAGUARDO_M: 2000,
     VEL_BASE: 200, VEL_MAX: 360,  /* scorrimento orizzontale px/s */
-    VITE_INIZIALI: 2,
+    VITE_INIZIALI: 5,
     TETTO_TEMPO_S: 300,
     INVULNERABILE_S: 1.6,
     Punti: { distanza: 50, monete_per: 0.5, monete_max: 20,
