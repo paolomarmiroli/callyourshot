@@ -1,12 +1,17 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/flyjet/flyjet.js
-   M4.1 v1.0 — Fly Jet
+   M4.1 v1.1 — Fly Jet (versione FACILE)
    ----------------------------------------------------------------------------
-   Runner "jetpack" a scorrimento laterale: tieni premuto per salire, lascia
-   per scendere. Schiva scariche elettriche e missili, raccogli monete, arriva
-   a 2000 m. Ispirato al genere arcade del jetpack; grafica e personaggio
-   originali (nessun asset di terzi).
+   TUNING v1.1 (dopo collaudo: "molto difficile, con 5 vite non si finisce"):
+   - 3 vite iniziali (era 2), invulnerabilita' 2,0 s dopo un colpo (era 1,6)
+   - respawn a mezz'aria dopo lo schianto al suolo (niente vite perse a raffica)
+   - hitbox ridotta a 9 px (era 11): si sfiorano piu' facilmente gli ostacoli
+   - traguardo a 1500 m (era 2000): run da ~80-100 s
+   - scorrimento piu' dolce: 165 -> 250 px/s (era 200 -> 360)
+   - ostacoli piu' corti e piu' distanziati; missili piu' lenti e rari
+   - primi ~55 m senza ostacoli (partenza morbida)
+   ----------------------------------------------------------------------------
    CONTRATTO:
      window.avviaFlyJet(seed, fine [, contenitore])
        fine -> { risolto, punti 0-100, dettaglio,
@@ -14,11 +19,11 @@
                           durata_s, vite_perse, causa } }
    CONTROLLI:
      - tieni premuto (dito/mouse) in qualsiasi punto del campo: spinta;
-       lasci: gravità. In alternativa barra spaziatrice / freccia giù.
+       lasci: gravita'. In alternativa barra spaziatrice / frecce.
      - H: audio on/off
-   FINE RUN: 2 vite (poi "incidente"), oppure 2000 m ("traguardo"),
+   FINE RUN: 3 vite esaurite ("incidente"), 1500 m ("traguardo"),
      oppure 300 s ("tempo scaduto").
-   PUNTI (max 100): distanza/2000 x50 + monete x0.5 (max 20)
+   PUNTI (max 100): distanza/1500 x50 + monete x0.5 (max 20)
      + ostacoli superati/30 x15 + traguardo 15.
    CAMPO: deterministico dal seed del giorno (stesso percorso per tutti).
    ============================================================================ */
@@ -27,15 +32,17 @@
   var FJ_CONFIG = {
     LARGHEZZA: 320, ALTEZZA: 480,
     GIOCATORE_X: 76,              /* x fissa del pilota sullo schermo */
-    GRAVITA: 900,                 /* px/s^2 verso il basso */
-    SPINTA: 1950,                 /* px/s^2 verso l'alto (tenendo premuto) */
-    VY_MAX: 430,                  /* velocita' verticale massima */
+    GRAVITA: 850,                 /* px/s^2 verso il basso */
+    SPINTA: 1850,                 /* px/s^2 verso l'alto (tenendo premuto) */
+    VY_MAX: 400,                  /* velocita' verticale massima */
     PX_PER_M: 12,                 /* 12 px = 1 m */
-    DISTANZA_TRAGUARDO_M: 2000,
-    VEL_BASE: 200, VEL_MAX: 360,  /* scorrimento orizzontale px/s */
-    VITE_INIZIALI: 5,
+    DISTANZA_TRAGUARDO_M: 1500,   /* era 2000 */
+    VEL_BASE: 165, VEL_MAX: 250,  /* scorrimento piu' dolce (era 200 -> 360) */
+    VITE_INIZIALI: 3,             /* era 2 */
     TETTO_TEMPO_S: 300,
-    INVULNERABILE_S: 1.6,
+    INVULNERABILE_S: 2.0,         /* era 1,6 */
+    RAGGIO_COLLISIONE: 9,         /* era 11: hitbox piu' permissiva */
+    PRIMI_METRI_GENTILI: 55,      /* nessun ostacolo nei primi 55 m */
     Punti: { distanza: 50, monete_per: 0.5, monete_max: 20,
              ostacoli_rif: 30, ostacoli: 15, traguardo: 15 }
   };
@@ -96,16 +103,17 @@
     var PX = FJ_CONFIG.GIOCATORE_X;
     var SUOLO_Y = H - 46;              /* superficie del suolo */
     var TETTO_Y = 26;                  /* limite alto (sotto la HUD) */
+    var RAGGIO = FJ_CONFIG.RAGGIO_COLLISIONE;
 
     var seedN = (typeof seed === "number") ? seed : 42;
     var gen = {
       rng: _mulberry32(((seedN >>> 0) ^ 0xF1E7A2) >>> 0),
-      prossimoX: 560,                  /* x (mondo) del prossimo ostacolo */
-      moneteX: 380                     /* x (mondo) del prossimo gruppo di monete */
+      prossimoX: FJ_CONFIG.PRIMI_METRI_GENTILI * FJ_CONFIG.PX_PER_M + 320,
+      moneteX: 260
     };
 
-    var ostacoli = [];   /* {tipo:"zapper"|"barra"|"missile", x, y, w, h, vx} in coord. mondo */
-    var monete = [];     /* {x, y, presa:false} in coord. mondo */
+    var ostacoli = [];   /* {tipo:"zapper"|"barra"|"missile", x, y, w, h, vx} */
+    var monete = [];     /* {x, y} */
 
     var S = {
       tempo: 0,
@@ -152,24 +160,25 @@
         var x = gen.prossimoX;
         var r = gen.rng();
         if (r < 0.34) {
-          /* scarica elettrica appesa al soffitto */
-          var L1 = 70 + gen.rng() * (60 + diff * 70);
+          /* scarica elettrica appesa al soffitto: piu' corta di prima */
+          var L1 = 55 + gen.rng() * (45 + diff * 50);
           ostacoli.push({ tipo: "zapper", x: x, y: TETTO_Y, w: 12, h: L1, vx: 0 });
         } else if (r < 0.68) {
           /* scarica elettrica che sale dal suolo */
-          var L2 = 70 + gen.rng() * (60 + diff * 70);
+          var L2 = 55 + gen.rng() * (45 + diff * 50);
           ostacoli.push({ tipo: "zapper", x: x, y: SUOLO_Y - L2, w: 12, h: L2, vx: 0 });
-        } else if (r < 0.86) {
-          /* sbarra orizzontale fluttuante */
-          var yy = 110 + gen.rng() * (SUOLO_Y - 180);
-          ostacoli.push({ tipo: "barra", x: x, y: yy, w: 70 + gen.rng() * 40, h: 12, vx: 0 });
+        } else if (r < 0.90) {
+          /* sbarra orizzontale fluttuante: piu' stretta */
+          var yy = 130 + gen.rng() * (SUOLO_Y - 220);
+          ostacoli.push({ tipo: "barra", x: x, y: yy, w: 50 + gen.rng() * 28, h: 12, vx: 0 });
         } else {
-          /* missile che arriva da destra, piu' veloce dello scorrimento */
-          var ym = 90 + gen.rng() * (SUOLO_Y - 160);
-          ostacoli.push({ tipo: "missile", x: x + 220, y: ym, w: 30, h: 12,
-                          vx: -(60 + 80 * diff) });
+          /* missile: raro (10%) e piu' lento */
+          var ym = 110 + gen.rng() * (SUOLO_Y - 200);
+          ostacoli.push({ tipo: "missile", x: x + 240, y: ym, w: 30, h: 12,
+                          vx: -(35 + 45 * diff) });
         }
-        var gap = 235 - diff * 70 + gen.rng() * 90;
+        /* respiro: 320 px di base (era 235), si stringe poco col crescere */
+        var gap = 320 - diff * 60 + gen.rng() * 140;
         gen.prossimoX += gap;
       }
     }
@@ -184,7 +193,7 @@
             var cx = gen.moneteX + i * 26;
             var cy = arco ? baseY - Math.sin((i / Math.max(1, n - 1)) * Math.PI) * 55 : baseY;
             cy = _clamp(cy, 70, SUOLO_Y - 34);
-            if (!_ostacoloVicino(cx, cy)) monete.push({ x: cx, y: cy, presa: false });
+            if (!_ostacoloVicino(cx, cy)) monete.push({ x: cx, y: cy });
           }
         }
         gen.moneteX += 170 + gen.rng() * 150;
@@ -247,15 +256,17 @@
       S.etichette.push({ x: x, y: y, testo: testo, vita: 0.7 });
     }
     function _aggiornaParticelle(dt) {
+      /* le particelle vive nel mondo scorrono con esso */
+      var scorr = S.iniziata ? S.vel * dt : 0;
       for (var i = S.particelle.length - 1; i >= 0; i--) {
         var p = S.particelle[i];
         p.vita -= dt;
-        p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 120 * dt;
+        p.x += p.vx * dt - scorr; p.y += p.vy * dt; p.vy += 120 * dt;
         if (p.vita <= 0) S.particelle.splice(i, 1);
       }
       for (var j = S.etichette.length - 1; j >= 0; j--) {
         var e = S.etichette[j];
-        e.vita -= dt; e.y -= 24 * dt;
+        e.vita -= dt; e.y -= 24 * dt; e.x -= scorr;
         if (e.vita <= 0) S.etichette.splice(j, 1);
       }
     }
@@ -273,7 +284,7 @@
       /* libera la zona davanti al pilota per dare un attimo di respiro */
       for (var i = ostacoli.length - 1; i >= 0; i--) {
         var sx = ostacoli[i].x - S.distanzaPx;
-        if (sx > PX - 40 && sx < PX + 170) ostacoli.splice(i, 1);
+        if (sx > PX - 40 && sx < PX + 190) ostacoli.splice(i, 1);
       }
       if (S.vite <= 0) {
         S.esito = "incidente";
@@ -369,7 +380,6 @@
       _generaMoneteFinoA(cam + W + 220);
 
       /* ostacoli: movimento, passaggio, collisione */
-      var pr = 11;
       for (var i = ostacoli.length - 1; i >= 0; i--) {
         var o = ostacoli[i];
         if (o.vx) o.x += o.vx * dt;
@@ -385,7 +395,7 @@
           var cx = _clamp(PX, sx, sx + o.w);
           var cy = _clamp(S.y, o.y, o.y + o.h);
           var ddx = PX - cx, ddy = S.y - cy;
-          if (ddx * ddx + ddy * ddy < pr * pr) {
+          if (ddx * ddx + ddy * ddy < RAGGIO * RAGGIO) {
             _colpito();
             if (S.finita) return;
           }
@@ -398,7 +408,7 @@
         var scx = c.x - cam;
         if (scx < -30) { monete.splice(k, 1); continue; }
         var mdx = scx - PX, mdy = c.y - S.y;
-        if (mdx * mdx + mdy * mdy < 20 * 20) {
+        if (mdx * mdx + mdy * mdy < 22 * 22) {
           monete.splice(k, 1);
           S.monetePrese++;
           _sfx("monetina");
@@ -555,7 +565,7 @@
       /* corpo */
       ctx.fillStyle = "#ff8a3d";
       ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(x - 7, y - 6, 15, 20, 5) : ctx.rect(x - 7, y - 6, 15, 20);
+      if (ctx.roundRect) ctx.roundRect(x - 7, y - 6, 15, 20, 5); else ctx.rect(x - 7, y - 6, 15, 20);
       ctx.fill();
       ctx.fillStyle = "#ffb26b";
       ctx.fillRect(x - 5, y + 2, 11, 3);
@@ -612,11 +622,11 @@
       /* barra di avanzamento verso il traguardo */
       var prog = _clamp(dm / FJ_CONFIG.DISTANZA_TRAGUARDO_M, 0, 1);
       ctx.fillStyle = "rgba(255,255,255,0.12)";
-      ctx.fillRect(58, 6, 110, 6);
+      ctx.fillRect(64, 6, 104, 6);
       ctx.fillStyle = "#7c5cff";
-      ctx.fillRect(58, 6, 110 * prog, 6);
+      ctx.fillRect(64, 6, 104 * prog, 6);
       ctx.fillStyle = "#ffd166";
-      ctx.fillRect(58 + 110 - 2, 5, 2, 8);
+      ctx.fillRect(64 + 104 - 2, 5, 2, 8);
 
       ctx.textAlign = "right";
       ctx.fillStyle = "#ffd166";
