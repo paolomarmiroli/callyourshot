@@ -1,29 +1,19 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/brickbreaker/brickbreaker.js
-   M3.1 rev.B: multi-palla + effetti (scintille, lampeggi, shake, scia, combo)
+   M3.1 rev.C: doppio tap per il lancio, palette viva, effetti combo/oro
    ----------------------------------------------------------------------------
-   NOVITA' REV.B (richiesta owner: "poco entusiasmante, servono effetti"):
-   - CAPSULA MULTI: sdoppia la pallina in 3 (fino a 6 in campo)
-   - SCINTILLE: esplosione di particelle su ogni mattone rotto
-   - LAMPEGGIO: il mattone colpito lampeggia
-   - SCIA: la pallina lascia una scia luminosa
-   - SCREEN SHAKE: micro-scossa al colpo che rompe il mattone
-   - COMBO: colpi consecutivi senza toccare la barra -> etichetta x2, x3...
-   - HUD: palline in campo, capsule attive
-   - BONUS PUNTI RIDEFINITO (max 100):
-       mattoni rotti/totali x 60 (max 60)
-     + bonus struttura 10 (tutti i 3-vite distrutti)
-     + capsule prese x 3 (max 15, fino a 5 capsule)
-     + muro completato 10
-     + tempo: +5 se chiudi entro meta' tempo (4 dei 8 minuti)
+   FIX rev.C.1: le celle vuote delle forme (il muro non è più pieno) sono
+   oggetti mattone spenti {vita:0} e NON più null: tutti i cicli su muro[]
+   (conteggio, flash, disegno, collisione) sono sicuri. Prima il primo frame
+   lanciava TypeError su una cella null e il gioco non partiva.
    ----------------------------------------------------------------------------
    Contratto (INVARIATO nella firma):
      window.avviaBrickBreaker(seed, fine [, contenitore])
        fine -> { risolto, punti 0-100, dettaglio,
                  extra: { mattoni_rotti, durata_s, palline_perse,
                           vita_massima_mattone, powerup_presi, causa } }
-   Config: 8 minuti di tetto, 2 vite, muro 10x10, capsule 6-9 a partita.
+   Config: tetto 5 minuti, 2 vite, muro 10x10 a forma variabile, capsule 6-9.
    ============================================================================ */
 (function () {
 
@@ -34,11 +24,11 @@
     BARRA_W: 64, BARRA_H: 12,
     BARRA_W_LARGA: 90,
     PALLOLA_R: 6,
-    VEL_PALLA_PX: 265,
-    VEL_MAX_PX: 420,
+    VEL_PALLA_PX: 265,             /* px/s iniziale (era 230: +15%) */
+    VEL_MAX_PX: 420,               /* tetto (era 380) */
     RAMP_VEL: 0.05,
-    VITE_INIZIALI: 2,
-    TETTO_TEMPO_S: 480,            /* 8 minuti */
+    VITE_INIZIALI: 2,              /* 2 VITE */
+    TETTO_TEMPO_S: 240,            /* 5 minuti */
     COLONNE: 10, RIGHE_MURO: 10,
     MATTONE_W: 29, MATTONE_H: 14,
     MURO_X0: 12, MURO_Y0: 46,
@@ -49,12 +39,41 @@
     POWERUP_DURATA_LARGHEZZA: 12,
     POWERUP_DURATA_SLOW: 10,
     MAX_PALLE: 6,
+    DOPPIO_TAP_MS: 400,            /* finestra del doppio tap/click */
     Punti: {
       mattoni: 60, struttura: 10,
       capsula: 3, capsula_max: 15,
       completato: 10, tempo: 5
     }
   };
+
+  /* Palette mattoni: 1 vita = rosso vivo, 2 = ambra, 3 = magenta, oro = oro. */
+  var BB_COLORI = {
+    "1":   { base: "#ff3b30", luce: "#ff8a80", ombra: "#a81910", bordo: "#ff6a5f" },
+    "2":   { base: "#ff9f1c", luce: "#ffc46b", ombra: "#a86200", bordo: "#ffbb55" },
+    "3":   { base: "#c026d3", luce: "#f06bff", ombra: "#7a1088", bordo: "#e35cf5" },
+    "oro": { base: "#ffcc33", luce: "#fff0a8", ombra: "#a67c00", bordo: "#ffe680" }
+  };
+
+  /* Colori capsule (vivi, così si staccano dal muro rosso/ambra/magenta) */
+  var CAP_COLORI = {
+    "LARGHEZZA": "#2f9bff",
+    "SLOW": "#34d399",
+    "MULTI": "#c026d3",
+    "VITE+1": "#ffcc33"
+  };
+  var CAP_LETTERE = { "LARGHEZZA": "L", "SLOW": "S", "MULTI": "M", "VITE+1": "V" };
+
+  function _stileMattone(m) {
+    var k = (m && m.vita === "oro") ? "oro" : String((m && m.vita) || 1);
+    return BB_COLORI[k] || BB_COLORI["1"];
+  }
+
+  function _coloreMat(v) {
+    if (v === 3) return BB_COLORI["3"].base;
+    if (v === 2) return BB_COLORI["2"].base;
+    return BB_COLORI["1"].base;
+  }
 
   /* ------------------------------ utilita' ------------------------------- */
 
@@ -68,36 +87,156 @@
     };
   }
   function _clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function _ora() {
+    return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+  }
 
-  /* ------------------------ generazione del muro ------------------------ */
-  /* Versione "facile" per partite da 8 minuti con 2 vite:
-     fila 0: coronamento con 2 oro agli angoli + 2-vite;
-     resto: 55% 1-vita, 30% 2-vite, 12% 3-vite, 3% oro. */
+  /* ------------------------ forme del muro ------------------------ */
+  /* Ogni forma è un disegno 10x10: '#' = mattone, '.' = vuoto.
+     Il seed sceglie la forma, l'eventuale specchiatura, la durezza dei
+     mattoni e dove stanno gli "oro". Stesso giorno = stesso muro per tutti.
+     Le celle vuote sono {vita:0} (mattone spento), MAI null. */
+
+  var BB_FORME = [
+    { nome: "colonne", g: [
+      "#.#.#.#.#.",
+      "#.#.#.#.#.",
+      "#.#.#.#.#.",
+      "#.#.#.#.#.",
+      "#.#.#.#.#.",
+      "#.#.#.#.#.",
+      "#.#.#.#.#.",
+      "#.#.#.#.#.",
+      "##########",
+      ".........."
+    ]},
+    { nome: "torri", g: [
+      "###.##.###",
+      "###.##.###",
+      "###.##.###",
+      "###.##.###",
+      "###.##.###",
+      "###.##.###",
+      "###.##.###",
+      "###.##.###",
+      "..........",
+      ".........."
+    ]},
+    { nome: "cuore", g: [
+      ".##....##.",
+      "##########",
+      "##########",
+      "##########",
+      ".########.",
+      "..######..",
+      "...####...",
+      "....##....",
+      "..........",
+      ".........."
+    ]},
+    { nome: "diamante", g: [
+      "....##....",
+      "...####...",
+      "..######..",
+      ".########.",
+      "##########",
+      "##########",
+      ".########.",
+      "..######..",
+      "...####...",
+      "....##...."
+    ]},
+    { nome: "fortezza", g: [
+      "##########",
+      "#........#",
+      "#.######.#",
+      "#.######.#",
+      "#.######.#",
+      "#.######.#",
+      "#.######.#",
+      "#........#",
+      "##########",
+      ".........."
+    ]},
+    { nome: "piramide", g: [
+      "....##....",
+      "...####...",
+      "..######..",
+      ".########.",
+      "##########",
+      "##########",
+      "##########",
+      "##########",
+      "##########",
+      "##########"
+    ]},
+    { nome: "muro", g: [
+      "##########",
+      "##########",
+      "##########",
+      "##########",
+      "##########",
+      "##########",
+      "##########",
+      "##########",
+      "##########",
+      ".........."
+    ]}
+  ];
+
   function _generaMuro(seed) {
-    var rng = _mulberry32(seed >>> 0);
-    var muro = [];
+    var rng = _mulberry32(((seed >>> 0) ^ 0x5EED1234) >>> 0);
     var nRighe = BB_CONFIG.RIGHE_MURO, nCol = BB_CONFIG.COLONNE;
+
+    var forma = BB_FORME[Math.floor(rng() * BB_FORME.length)];
+    var specchia = rng() < 0.5;                 /* metà dei giorni: forma a specchio */
+
+    var muro = [];
     for (var r = 0; r < nRighe; r++) {
       var fila = [];
       for (var c = 0; c < nCol; c++) {
+        var cc = specchia ? (nCol - 1 - c) : c;
+        var car = (forma.g[r] || "").charAt(cc);
+        if (car !== "#") { fila.push({ vita: 0, max: 0 }); continue; }   /* vuoto: mattone spento */
         var p = rng(), vita;
-        if (r === 0) {
-          vita = (c === 0 || c === nCol - 1) ? "oro" : 2;
-        } else if (p < 0.55) vita = 1;
+        if (p < 0.55) vita = 1;
         else if (p < 0.85) vita = 2;
-        else if (p < 0.97) vita = 3;
-        else vita = "oro";
-        fila.push({ vita: vita, max: (vita === "oro") ? Infinity : vita, flash: 0 });
+        else vita = 3;
+        fila.push({ vita: vita, max: vita });
       }
       muro.push(fila);
     }
+
+    /* oro: fino a 2, sulle estremità della riga più alta della forma */
+    var rigaAlta = -1, sinistra = -1, destra = -1;
+    for (var rr = 0; rr < nRighe && rigaAlta < 0; rr++) {
+      for (var c2 = 0; c2 < nCol; c2++) {
+        if (muro[rr][c2].vita !== 0) { rigaAlta = rr; break; }
+      }
+    }
+    if (rigaAlta >= 0) {
+      for (var c3 = 0; c3 < nCol; c3++) {
+        if (muro[rigaAlta][c3].vita !== 0) {
+          if (sinistra < 0) sinistra = c3;
+          destra = c3;
+        }
+      }
+      if (rng() < 0.5) muro[rigaAlta][sinistra] = { vita: "oro", max: Infinity };
+      if (destra !== sinistra && rng() < 0.5) muro[rigaAlta][destra] = { vita: "oro", max: Infinity };
+    }
+
     return muro;
   }
 
-  /* capsule: deterministiche dal seed; 6-9 a partita, 4 tipi */
   function _pianificaCapsule(seed) {
     var rng = _mulberry32(((seed >>> 0) ^ 0xC0FFEE) >>> 0);
-    var totale = BB_CONFIG.COLONNE * BB_CONFIG.RIGHE_MURO;
+    /* conto i mattoni rompibili veri di oggi (la forma varia il totale) */
+    var m = _generaMuro(seed), totale = 0;
+    for (var r = 0; r < m.length; r++)
+      for (var c = 0; c < m[r].length; c++)
+        if (m[r][c].vita !== 0 && m[r][c].vita !== "oro") totale++;
+    if (totale < 1) totale = 1;
+
     var nCaps = BB_CONFIG.N_CAPSULE_MIN +
                 Math.floor(rng() * (BB_CONFIG.N_CAPSULE_MAX - BB_CONFIG.N_CAPSULE_MIN + 1));
     var ordine = [];
@@ -105,13 +244,14 @@
       ordine.push(Math.floor(rng() * totale * 0.9) + 1);
     }
     ordine.sort(function (a, b) { return a - b; });
-    var tipi = ["LARGHEZZA", "SLOW", "VITE+1", "MULTI"];
-    var soglie = [0.28, 0.44, 0.58, 1.00];   /* LARG 28%, SLOW 16%, VITE 14%, MULTI 42% */
+    var tipi = ["MULTI", "LARGHEZZA", "SLOW", "VITE+1"];
+    var pesi = [0.42, 0.28, 0.20, 0.10];
     var caps = [];
     for (var k = 0; k < nCaps; k++) {
-      var p = rng(), tipo = tipi[3];
-      for (var t = 0; t < soglie.length; t++) {
-        if (p < soglie[t]) { tipo = tipi[t]; break; }
+      var p = rng(), tipo = tipi[0], acc = 0;
+      for (var t = 0; t < tipi.length; t++) {
+        acc += pesi[t];
+        if (p < acc) { tipo = tipi[t]; break; }
       }
       caps.push({ suRottura: ordine[k], tipo: tipo });
     }
@@ -159,20 +299,16 @@
     var capsule = _pianificaCapsule(typeof seed === "number" ? seed : 42);
     var iCap = 0;
 
-    var totali = 0, oroTot = 0, duriOro = 0;
+    /* conteggi: rompibili = mattoni con vita 1/2/3, oroTot = gli indistruttibili */
+    var rompibili = 0, oroTot = 0, duriOro = 0;
     for (var r0 = 0; r0 < muro.length; r0++)
       for (var c0 = 0; c0 < muro[r0].length; c0++) {
-        totali++;
-        if (muro[r0][c0].vita === "oro") oroTot++;
+        var mv = muro[r0][c0].vita;
+        if (mv === 0) continue;
+        if (mv === "oro") oroTot++;
+        else { rompibili++; if (mv === 3) duriOro++; }
       }
-    function _contoDuri() {
-      var n = 0;
-      for (var r = 0; r < muro.length; r++)
-        for (var c = 0; c < muro[r].length; c++)
-          if (muro[r][c].vita === 3) n++;
-      return n;
-    }
-    duriOro = _contoDuri();
+    if (rompibili < 1) rompibili = 1;
 
     var S = {
       tempo: 0,
@@ -183,6 +319,7 @@
       vite: BB_CONFIG.VITE_INIZIALI,
       pallinePerse: 0,
       lanciata: false,
+      ultimoTocco: 0,                /* ms dell'ultimo tocco: per il doppio tap */
       palle: [],                     /* {x,y,vx,vy} — 1 o piu' (MULTI) */
       rotte: 0,
       duriRotti: 0,
@@ -214,6 +351,7 @@
     function _pallaPronta() {
       S.palle = [_pallaNuova()];
       S.lanciata = false;
+      S.ultimoTocco = 0;             /* il doppio tap riparte da zero */
       S.scia = [];
     }
 
@@ -227,10 +365,10 @@
         S.palle[0].y = BB_CONFIG.TERRENO_BARRA_Y - BB_CONFIG.PALLOLA_R - 2;
       }
     }
-    function _lanciaMax() { _lanciaPalla(); }
     function _lanciaPalla() {
-      if (S.lanciata || S.finita) return;
+      if (S.lanciata || S.finita || S.palle.length === 0) return;
       S.lanciata = true;
+      S.ultimoTocco = 0;
       var ang = (-Math.PI / 2) + (Math.random() * 0.4 - 0.2);
       var v = _velocitaPalla();
       S.palle[0].vx = Math.sin(ang) * v;
@@ -245,7 +383,17 @@
       var rect = canvas.getBoundingClientRect();
       var scaleX = BB_CONFIG.LARGHEZZA / rect.width;
       _muoviBarra((e.clientX - rect.left) * scaleX);
-      _lanciaPalla();
+
+      /* LANCIO: solo doppio tap entro 400 ms. Il primo tocco registra
+         l'istante e muove la barra; il secondo (ravvicinato) fa partire. */
+      if (!S.lanciata && !S.finita) {
+        var ora = _ora();
+        if (S.ultimoTocco && (ora - S.ultimoTocco) <= BB_CONFIG.DOPPIO_TAP_MS) {
+          _lanciaPalla();
+        } else {
+          S.ultimoTocco = ora;
+        }
+      }
     });
     canvas.addEventListener("pointermove", function (e) {
       if (!S.dragAttivo) return;
@@ -262,7 +410,7 @@
     });
 
     function _velocitaPalla() {
-      var frac = S.rotte / Math.max(1, totali - oroTot);
+      var frac = S.rotte / Math.max(1, rompibili);
       var v = BB_CONFIG.VEL_PALLA_PX * (1 + BB_CONFIG.RAMP_VEL * frac * 10 * 0.1);
       v = Math.min(v, BB_CONFIG.VEL_MAX_PX);
       if (S.slowTimer > 0) v *= 0.75;
@@ -293,9 +441,8 @@
     function _chiudi(risolto) {
       if (S.finita) return;
       S.finita = true;
-      var base = totali - oroTot;
       var punti = Math.min(BB_CONFIG.Punti.mattoni,
-                           Math.round(S.rotte / Math.max(1, base) * BB_CONFIG.Punti.mattoni)) +
+                           Math.round(S.rotte / Math.max(1, rompibili) * BB_CONFIG.Punti.mattoni)) +
                   (S.duriRotti >= duriOro ? BB_CONFIG.Punti.struttura : 0) +
                   Math.min(BB_CONFIG.Punti.capsula_max, S.powerupPresi.length * BB_CONFIG.Punti.capsula) +
                   (risolto ? BB_CONFIG.Punti.completato : 0) +
@@ -306,7 +453,7 @@
         : S.causa;
 
       if (risolto) {
-        _sparks(BB_CONFIG.LARGHEZZA / 2, 200, 80, "#dcae3e");
+        _sparks(BB_CONFIG.LARGHEZZA / 2, 200, 80, "#ffcc33");
         if (window.H2_AUDIO) H2_AUDIO.traguardo();
       } else if (window.H2_AUDIO) H2_AUDIO.morte();
       if (window.H2_AUDIO) setTimeout(H2_AUDIO.ferma, 2500);
@@ -349,7 +496,7 @@
         for (var fc = 0; fc < muro[fr].length; fc++)
           if (muro[fr][fc].flash > 0) muro[fr][fc].flash -= dt;
 
-      /* shapke */
+      /* shake */
       if (S.shake > 0) S.shake -= dt;
 
       /* particelle */
@@ -438,7 +585,7 @@
           S.vite--;
           S.combo = 0;
           if (S.vite <= 0) {
-            S.causa = "pallina persa x" + BB_CONFIG.VITE_INIZIALI;
+            S.causa = "palline esaurite";
             _chiudi(false);
             return;
           }
@@ -446,18 +593,18 @@
         }
 
         /* muro completato? */
-        if (S.rotte >= totali - oroTot) {
+        if (S.rotte >= rompibili) {
           S.causa = "muro completato!";
           _chiudi(true);
           return;
         }
+      }
 
-        /* tempo scaduto */
-        if (S.tempo >= BB_CONFIG.TETTO_TEMPO_S) {
-          S.causa = "tempo scaduto";
-          _chiudi(false);
-          return;
-        }
+      /* tempo scaduto (vale anche se la pallina e' ferma sulla barra) */
+      if (S.tempo >= BB_CONFIG.TETTO_TEMPO_S) {
+        S.causa = "tempo scaduto";
+        _chiudi(false);
+        return;
       }
 
       /* scia */
@@ -478,7 +625,7 @@
         if (dd < bestD) { bestD = dd; mira = S.palle[mi]; }
       }
       if (bestD < 90 && mira.vy > 0) S.espressione = "preoccupata";
-      else S.espressione = (S.rotte > 0 && S.rotte >= totali - oroTot - 8) ? "felice" : "neutra";
+      else S.espressione = (S.rotte > 0 && S.rotte >= rompibili - 8) ? "felice" : "neutra";
 
       var dx = mira.x - (S.barraX + S.barraW / 2);
       var dy = mira.y - BB_CONFIG.TERRENO_BARRA_Y;
@@ -578,18 +725,12 @@
                 if (window.H2_AUDIO) H2_AUDIO.atterraggio();
               }
             } else {
-              _sparks(cxBottone, cyBottone, 4, "#b99043");
+              _sparks(cxBottone, cyBottone, 4, BB_COLORI["oro"].base);
             }
             return;
           }
         }
       }
-    }
-
-    function _coloreMat(v) {
-      if (v === 3) return "#8a5a44";
-      if (v === 2) return "#5a6b8a";
-      return "#4a5d3a";
     }
 
     /* ----------------------------- disegno -------------------------------- */
@@ -604,46 +745,60 @@
         ctx.moveTo(x, 0); ctx.lineTo(x, BB_CONFIG.ALTEZZA);
         ctx.stroke();
       }
-      ctx.fillStyle = "rgba(200,80,60,0.15)";
+      ctx.fillStyle = "rgba(255,80,60,0.22)";
       ctx.fillRect(BB_CONFIG.MARGINE, BB_CONFIG.TERRENO_BARRA_Y + BB_CONFIG.BARRA_H + 2,
                    BB_CONFIG.LARGHEZZA - 2 * BB_CONFIG.MARGINE, 4);
     }
 
     function _disegnaMuro() {
+      var t = _ora() / 1000;
       for (var r = 0; r < muro.length; r++) {
         for (var c = 0; c < muro[r].length; c++) {
           var m = muro[r][c];
           if (m.vita === 0) continue;
           var bx = BB_CONFIG.MURO_X0 + c * (BB_CONFIG.MATTONE_W + 1);
           var by = BB_CONFIG.MURO_Y0 + r * (BB_CONFIG.MATTONE_H + 2);
-          var colore;
-          if (m.vita === "oro") colore = "#b99043";
-          else if (m.vita === 3) colore = "#8a5a44";
-          else if (m.vita === 2) colore = "#5a6b8a";
-          else colore = "#4a5d3a";
-          ctx.fillStyle = colore;
-          ctx.fillRect(bx, by, BB_CONFIG.MATTONE_W, BB_CONFIG.MATTONE_H);
+          var W = BB_CONFIG.MATTONE_W, H = BB_CONFIG.MATTONE_H;
+          var col = _stileMattone(m);
 
-          if (m.vita !== "oro" && m.max > 1 && m.vita < m.max) {
-            ctx.strokeStyle = "rgba(0,0,0,0.35)";
+          /* corpo */
+          ctx.fillStyle = col.base;
+          ctx.fillRect(bx, by, W, H);
+          /* luce superiore + ombra inferiore: danno spessore */
+          ctx.fillStyle = col.luce;
+          ctx.fillRect(bx, by, W, 3);
+          ctx.fillStyle = col.ombra;
+          ctx.fillRect(bx, by + H - 3, W, 3);
+          /* bordo */
+          ctx.strokeStyle = col.bordo;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(bx + 0.5, by + 0.5, W - 1, H - 1);
+
+          /* crepe: il mattone colpito si "spacca" visibilmente */
+          if (m.vita !== "oro" && m.vita < m.max) {
+            ctx.strokeStyle = "rgba(20,10,10,0.55)";
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(bx + 4, by + 2); ctx.lineTo(bx + 10, by + 8);
-            ctx.stroke();
+            ctx.moveTo(bx + 20, by + 3); ctx.lineTo(bx + 14, by + 11);
             if (m.vita === 1 && m.max === 3) {
-              ctx.beginPath();
-              ctx.moveTo(bx + 20, by + 3); ctx.lineTo(bx + 14, by + 11);
-              ctx.stroke();
+              ctx.moveTo(bx + 18, by + 1); ctx.lineTo(bx + 24, by + 6);
+              ctx.moveTo(bx + 6, by + 10); ctx.lineTo(bx + 13, by + 13);
             }
+            ctx.stroke();
           }
-          if (m.vita === "oro" || m.vita === 3) {
-            ctx.fillStyle = "rgba(255,255,255,0.10)";
-            ctx.fillRect(bx, by, BB_CONFIG.MATTONE_W, 3);
+
+          /* oro: riflesso che scorre lentamente */
+          if (m.vita === "oro") {
+            var sheen = (Math.sin(t * 2 + c * 0.7) * 0.5 + 0.5) * (W - 8) + 4;
+            ctx.fillStyle = "rgba(255,255,255,0.45)";
+            ctx.fillRect(bx + sheen - 2, by, 4, H);
           }
+
           /* lampeggio del colpo */
           if (m.flash > 0) {
             ctx.fillStyle = "rgba(255,255,255," + (m.flash / 0.12 * 0.55) + ")";
-            ctx.fillRect(bx, by, BB_CONFIG.MATTONE_W, BB_CONFIG.MATTONE_H);
+            ctx.fillRect(bx, by, W, H);
           }
         }
       }
@@ -716,7 +871,7 @@
         ctx.fillStyle = "rgba(240,237,230,0.85)";
         ctx.font = "bold 12px 'Segoe UI', sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("tocca per lanciare", BB_CONFIG.LARGHEZZA / 2, BB_CONFIG.TERRENO_BARRA_Y - 40);
+        ctx.fillText("doppio tap per lanciare", BB_CONFIG.LARGHEZZA / 2, BB_CONFIG.TERRENO_BARRA_Y - 40);
         ctx.textAlign = "left";
       }
     }
@@ -724,20 +879,15 @@
     function _disegnaCapsule() {
       for (var i = 0; i < S.capsuleCadenti.length; i++) {
         var cap = S.capsuleCadenti[i];
-        var colore = cap.tipo === "LARGHEZZA" ? "#5a6b8a"
-                   : cap.tipo === "SLOW" ? "#4a5d3a"
-                   : cap.tipo === "MULTI" ? "#7a4a8a"
-                   : "#b99043";
+        var colore = CAP_COLORI[cap.tipo] || "#b99043";
         ctx.fillStyle = colore;
         ctx.fillRect(cap.x, cap.y, BB_CONFIG.CAPSULA_W, BB_CONFIG.CAPSULA_H);
         ctx.fillStyle = "rgba(255,255,255,0.35)";
         ctx.fillRect(cap.x, cap.y, BB_CONFIG.CAPSULA_W, 2);
         ctx.fillStyle = "#fff";
         ctx.font = "bold 9px 'Segoe UI', sans-serif";
-        var lettera = cap.tipo === "LARGHEZZA" ? "L"
-                    : cap.tipo === "SLOW" ? "S"
-                    : cap.tipo === "MULTI" ? "M" : "V";
-        ctx.fillText(lettera, cap.x + BB_CONFIG.CAPSULA_W / 2 - 3, cap.y + BB_CONFIG.CAPSULA_H - 2);
+        ctx.fillText(CAP_LETTERE[cap.tipo] || "?", cap.x + BB_CONFIG.CAPSULA_W / 2 - 3,
+                     cap.y + BB_CONFIG.CAPSULA_H - 2);
       }
     }
 
@@ -766,15 +916,15 @@
       ctx.font = "bold 12px 'Segoe UI', sans-serif";
       var vx = BB_CONFIG.LARGHEZZA - BB_CONFIG.MARGINE - 8;
       for (var i = 0; i < S.vite; i++) {
-        ctx.fillStyle = "#e8e4d8";
+        ctx.fillStyle = "#ff5a4a";
         ctx.beginPath(); ctx.arc(vx - i * 14, 16, 4, 0, Math.PI * 2); ctx.fill();
       }
       ctx.fillStyle = "rgba(240,237,230,0.75)";
-      ctx.fillText(S.rotte + "/" + (totali - oroTot) + " mattoni", 10, 20);
+      ctx.fillText(S.rotte + "/" + rompibili + " mattoni", 10, 20);
       var t = Math.max(0, BB_CONFIG.TETTO_TEMPO_S - S.tempo);
       ctx.fillText(Math.ceil(t) + " s", BB_CONFIG.LARGHEZZA / 2 - 12, 20);
       if (S.palle.length > 1) {
-        ctx.fillStyle = "#c9a9e0";
+        ctx.fillStyle = "#e07cff";
         ctx.fillText("\u25CF\u25CF " + S.palle.length + " palline", BB_CONFIG.LARGHEZZA / 2 - 28, 36);
       }
       if (window.H2_AUDIO) {
@@ -784,13 +934,25 @@
       }
       var py = 36;
       if (S.barraLargaTimer > 0) {
-        ctx.fillStyle = "rgba(140,160,200,0.9)";
+        ctx.fillStyle = "#7cc4ff";
         ctx.fillText("LARGHEZZA " + Math.ceil(S.barraLargaTimer) + "s", 10, py); py += 13;
       }
       if (S.slowTimer > 0) {
-        ctx.fillStyle = "rgba(130,160,100,0.9)";
+        ctx.fillStyle = "#7fe0b0";
         ctx.fillText("SLOW " + Math.ceil(S.slowTimer) + "s", 10, py); py += 13;
       }
+    }
+
+    function _disegnaComboGlow() {
+      /* da combo 3 in poi lo schermo si "accende" ai bordi */
+      if (S.combo < 3) return;
+      var intens = Math.min(1, (S.combo - 2) / 4);
+      var cx = BB_CONFIG.LARGHEZZA / 2, cy = BB_CONFIG.ALTEZZA / 2;
+      var g = ctx.createRadialGradient(cx, cy, 110, cx, cy, 300);
+      g.addColorStop(0, "rgba(255,80,60,0)");
+      g.addColorStop(1, "rgba(255,80,60," + (0.38 * intens).toFixed(2) + ")");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, BB_CONFIG.LARGHEZZA, BB_CONFIG.ALTEZZA);
     }
 
     function _disegnaOverlay(risolto) {
@@ -803,7 +965,7 @@
         : (S.causa === "tempo scaduto" ? "TEMPO SCADUTO" : "PALLINE ESAURITE");
       ctx.fillText(titolo, BB_CONFIG.LARGHEZZA / 2, 200);
       ctx.font = "14px 'Segoe UI', sans-serif";
-      ctx.fillStyle = "#dcae3e";
+      ctx.fillStyle = "#ffcc33";
       ctx.fillText(S.rotte + " mattoni in " + Math.round(S.tempo) + " s", BB_CONFIG.LARGHEZZA / 2, 228);
       ctx.fillText(S.pallinePerse + " palline perse, " + S.powerupPresi.length + " capsule prese",
                    BB_CONFIG.LARGHEZZA / 2, 250);
@@ -834,9 +996,10 @@
       _disegnaPalle();
       _disegnaEffetti();
       _disegnaHUD();
+      _disegnaComboGlow();
       ctx.restore();
 
-      if (S.finita) _disegnaOverlay(S.rotte >= totali - oroTot);
+      if (S.finita) _disegnaOverlay(S.rotte >= rompibili);
 
       if (!S.finita) _rafId = requestAnimationFrame(_frame);
     }
