@@ -32,7 +32,7 @@
   var FJ_CONFIG = {
     LARGHEZZA: 320, ALTEZZA: 480,
     GIOCATORE_X: 76,              /* x fissa del pilota sullo schermo */
-    GRAVITA: 850,                 /* px/s^2 verso il basso */
+    GRAVITA: 500,                 /* px/s^2 verso il basso */
     SPINTA: 1850,                 /* px/s^2 verso l'alto (tenendo premuto) */
     VY_MAX: 400,                  /* velocita' verticale massima */
     PX_PER_M: 12,                 /* 12 px = 1 m */
