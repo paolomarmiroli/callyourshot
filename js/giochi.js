@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — giochi.js (M2.1)
+   CallYourShot — giochi.js (M4.1)
    ------------------------------------------------------------
    CONTRATTO DI GIOCO: ogni voce rispetta questa forma.
      id                 : interno, stabile per sempre (finisce nel backend)
@@ -12,8 +12,9 @@
                           risultato = { risolto:bool, punti, dettaglio, extra? }
      simulaAmico(seed, amico) -> { risolto, punti, dettaglio, extra? }
         (fino a M3 i dati reali arriveranno dal server)
-   Giochi VERI: skystreak (M1), hurdles grey-box (M2.1).
-   Stub rimanenti: poppedbubbles, brickbreaker.
+   Giochi VERI: sequenza e analogia (logica), hurdles (M2.1),
+     skystreak (M1), brickbreaker (M3.1), flyjet (M4.1).
+   Stub rimanenti: poppedbubbles.
    ============================================================ */
 
 function _rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};}
@@ -134,16 +135,15 @@ function _caricaHurdles(){
   if(!_hPromessa) _hPromessa=_caricaScript("js/hurdles/hurdles.js");
   return _hPromessa;
 }
-
-/* ---------- Clever Mole: caricamento on demand ---------- */
-let _cmPromessa=null;
-function _caricaCleverMole(){
-  if(!_cmPromessa){
-    _cmPromessa=(window.H2_AUDIO?Promise.resolve():_caricaScript("js/hurdles/audio.js"))
-      .catch(function(){ /* audio opzionale */ })
-      .then(function(){ return _caricaScript("js/clevermole/clevermole.js"); });
-  }
-  return _cmPromessa;
+function _simulaHurdles(seed, amico){
+  const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+57);
+  const vittoria=rnd()<amico.accuratezza;
+  const distanza=vittoria?2000:Math.round(400+rnd()*1300);
+  const salti=vittoria?Math.round(14+rnd()*8):Math.round(3+distanza/90);
+  return { risolto:vittoria,
+    punti: vittoria?100:Math.round((distanza/2000)*60+Math.min(salti*2,30)),
+    dettaglio: vittoria?("arrivato con "+salti+" salti"):("caduto al metro "+distanza),
+    extra:{ distanza_m:distanza, salti:salti, ostacoli_superati:Math.round(salti*0.9) } };
 }
 
 /* ---------- Brick Breaker: caricamento on demand ---------- */
@@ -156,15 +156,16 @@ function _caricaBrickBreaker(){
   }
   return _bbPromessa;
 }
-function _simulaHurdles(seed, amico){
-  const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+57);
-  const vittoria=rnd()<amico.accuratezza;
-  const distanza=vittoria?2000:Math.round(400+rnd()*1300);
-  const salti=vittoria?Math.round(14+rnd()*8):Math.round(3+distanza/90);
-  return { risolto:vittoria,
-    punti: vittoria?100:Math.round((distanza/2000)*60+Math.min(salti*2,30)),
-    dettaglio: vittoria?("arrivato con "+salti+" salti"):("caduto al metro "+distanza),
-    extra:{ distanza_m:distanza, salti:salti, ostacoli_superati:Math.round(salti*0.9) } };
+
+/* ---------- Fly Jet: caricamento on demand ---------- */
+let _fjPromessa=null;
+function _caricaFlyJet(){
+  if(!_fjPromessa){
+    _fjPromessa=(window.H2_AUDIO?Promise.resolve():_caricaScript("js/hurdles/audio.js"))
+      .catch(function(){ /* audio opzionale: senza audio il gioco gira lo stesso */ })
+      .then(function(){ return _caricaScript("js/flyjet/flyjet.js"); });
+  }
+  return _fjPromessa;
 }
 
 const REGISTRO_GIOCHI = [
@@ -223,30 +224,31 @@ const REGISTRO_GIOCHI = [
     simulaAmico:function(seed, amico){ return _simulaHurdles(seed, amico); }
   },
 
-  { /* --- CLEVER MOLE: GIOCO VERO (M4.1) --- */
-    id:"clevermole",
-    nome:S("g_clevermole_nome"), descrizione:S("g_clevermole_desc"), teaser:S("g_clevermole_teaser"),
+  { /* --- FLY JET: GIOCO VERO (M4.1) --- */
+    id:"flyjet",
+    nome:S("g_flyjet_nome"), descrizione:S("g_flyjet_desc"), teaser:S("g_flyjet_teaser"),
     monta:function(contenitore, seed, fine){
       contenitore.innerHTML="";
       contenitore.style.padding="0";
       const attesa=document.createElement("div"); attesa.className="stub";
       attesa.textContent="Caricamento…";
       contenitore.appendChild(attesa);
-      _caricaCleverMole().then(function(){
-        if(typeof window.avviaCleverMole==="function"){
-          window.avviaCleverMole(seed, fine, contenitore);
+      _caricaFlyJet().then(function(){
+        if(typeof window.avviaFlyJet==="function"){
+          window.avviaFlyJet(seed, fine, contenitore);
         }else{
-          attesa.textContent="[Clever Mole] avviaCleverMole non trovata: verificare js/clevermole/clevermole.js";
+          attesa.textContent="[Fly Jet] avviaFlyJet non trovata: verificare js/flyjet/flyjet.js";
         }
       }).catch(function(e){
-        attesa.textContent="[Clever Mole] errore di caricamento: "+e.message;
+        attesa.textContent="[Fly Jet] errore di caricamento: "+e.message;
       });
     },
     simulaAmico:function(seed, amico){ return _simulaGenerica(seed, amico); }
-  },  
+  },
 
   /* --- SLOT REALI RIMASTI (stub) --- */
   _stubGiochi("poppedbubbles","g_poppedbubbles_nome","g_poppedbubbles_desc","g_poppedbubbles_teaser"),
+
   { /* --- BRICK BREAKER: GIOCO VERO (M3.1) --- */
     id:"brickbreaker",
     nome:S("g_brickbreaker_nome"), descrizione:S("g_brickbreaker_desc"), teaser:S("g_brickbreaker_teaser"),
@@ -268,6 +270,7 @@ const REGISTRO_GIOCHI = [
     },
     simulaAmico:function(seed, amico){ return _simulaGenerica(seed, amico); }
   },
+
   { /* --- SKY STREAK: GIOCO VERO (M1) --- */
     id:"skystreak",
     nome:S("g_skystreak_nome"), descrizione:S("g_skystreak_desc"), teaser:S("g_skystreak_teaser"),
@@ -297,3 +300,4 @@ const REGISTRO_GIOCHI = [
   }
 
 ];
+
