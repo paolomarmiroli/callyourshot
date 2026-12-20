@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — giochi.js (M4.1)
+   CallYourShot — giochi.js (M5.1)
    ------------------------------------------------------------
    CONTRATTO DI GIOCO: ogni voce rispetta questa forma.
      id                 : interno, stabile per sempre (finisce nel backend)
@@ -12,9 +12,10 @@
                           risultato = { risolto:bool, punti, dettaglio, extra? }
      simulaAmico(seed, amico) -> { risolto, punti, dettaglio, extra? }
         (fino a M3 i dati reali arriveranno dal server)
-   Giochi VERI: sequenza e analogia (logica), hurdles (M2.1),
-     skystreak (M1), brickbreaker (M3.1), flyjet (M4.1).
-   Stub rimanenti: poppedbubbles.
+   Giochi VERI (7): sequenza e analogia (logica), hurdles (M2.1),
+     skystreak (M1), brickbreaker (M3.1), flyjet (M4.1),
+     poppedbubbles (M5.1).
+   Stub rimanenti: nessuno. (_stubGiochi resta come utilita' per nuovi slot.)
    ============================================================ */
 
 function _rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};}
@@ -168,6 +169,17 @@ function _caricaFlyJet(){
   return _fjPromessa;
 }
 
+/* ---------- Popped Bubbles: caricamento on demand ---------- */
+let _pbPromessa=null;
+function _caricaPoppedBubbles(){
+  if(!_pbPromessa){
+    _pbPromessa=(window.H2_AUDIO?Promise.resolve():_caricaScript("js/hurdles/audio.js"))
+      .catch(function(){ /* audio opzionale: senza audio il gioco gira lo stesso */ })
+      .then(function(){ return _caricaScript("js/poppedbubbles/poppedbubbles.js"); });
+  }
+  return _pbPromessa;
+}
+
 const REGISTRO_GIOCHI = [
 
   { /* --- GIOCO DI TEST 1 --- */
@@ -246,8 +258,27 @@ const REGISTRO_GIOCHI = [
     simulaAmico:function(seed, amico){ return _simulaGenerica(seed, amico); }
   },
 
-  /* --- SLOT REALI RIMASTI (stub) --- */
-  _stubGiochi("poppedbubbles","g_poppedbubbles_nome","g_poppedbubbles_desc","g_poppedbubbles_teaser"),
+  { /* --- POPPED BUBBLES: GIOCO VERO (M5.1) --- */
+    id:"poppedbubbles",
+    nome:S("g_poppedbubbles_nome"), descrizione:S("g_poppedbubbles_desc"), teaser:S("g_poppedbubbles_teaser"),
+    monta:function(contenitore, seed, fine){
+      contenitore.innerHTML="";
+      contenitore.style.padding="0";
+      const attesa=document.createElement("div"); attesa.className="stub";
+      attesa.textContent="Caricamento…";
+      contenitore.appendChild(attesa);
+      _caricaPoppedBubbles().then(function(){
+        if(typeof window.avviaPoppedBubbles==="function"){
+          window.avviaPoppedBubbles(seed, fine, contenitore);
+        }else{
+          attesa.textContent="[Popped Bubbles] avviaPoppedBubbles non trovata: verificare js/poppedbubbles/poppedbubbles.js";
+        }
+      }).catch(function(e){
+        attesa.textContent="[Popped Bubbles] errore di caricamento: "+e.message;
+      });
+    },
+    simulaAmico:function(seed, amico){ return _simulaGenerica(seed, amico); }
+  },
 
   { /* --- BRICK BREAKER: GIOCO VERO (M3.1) --- */
     id:"brickbreaker",

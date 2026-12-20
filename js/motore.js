@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — M0.3 · Motore
+   CallYourShot — M5.1 · Motore
    ------------------------------------------------------------
    Responsabilità: seed del giorno, rotazione settimanale, profezie,
    responso, streak, share, Veggente della settimana, i18n, DEBUG.
@@ -8,6 +8,13 @@
    Amici SIMULATI (deterministici sul seed del giorno) fino a M3.
    DEBUG: pannello a 3 tap sul titolo; override di data/gioco salvato
    in localStorage e attivo finché non si preme "Disattiva tutto".
+   ------------------------------------------------------------
+   M5.1: la rosa del registro è di 7 giochi veri (nessuno stub):
+   la rotazione settimanale ora copre 7 settimane. Tre piccole
+   protezioni in più: contenitore del gioco pulito prima del monta,
+   monta() dentro try/catch (un errore di un gioco non lascia la
+   schermata muta), e giocoSettimana() robusto di fronte a un
+   indice DEBUG fuori intervallo.
    ============================================================ */
 
 function _rngM(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};}
@@ -37,12 +44,13 @@ function settimanaISO(){ /* settimana ISO 1..53, lunedì primo giorno */
   const w1=new Date(Date.UTC(o.getUTCFullYear(),0,4));
   return 1+Math.round(((o-w1)/86400000-3+((w1.getUTCDay()+6)%7))/7);
 }
+function _validoIndice(i){ return typeof i==="number" && i>=0 && i<REGISTRO_GIOCHI.length; }
 function giocoSettimana(){
-  if(typeof DBG.gioco==="number" && REGISTRO_GIOCHI[DBG.gioco]) return REGISTRO_GIOCHI[DBG.gioco];
+  if(_validoIndice(DBG.gioco)) return REGISTRO_GIOCHI[DBG.gioco];
   return REGISTRO_GIOCHI[(settimanaISO()-1)%REGISTRO_GIOCHI.length];
 }
 function giocoProssimoSettimana(){
-  if(typeof DBG.gioco==="number" && REGISTRO_GIOCHI[DBG.gioco]) return REGISTRO_GIOCHI[(DBG.gioco+1)%REGISTRO_GIOCHI.length];
+  if(_validoIndice(DBG.gioco)) return REGISTRO_GIOCHI[(DBG.gioco+1)%REGISTRO_GIOCHI.length];
   return REGISTRO_GIOCHI[settimanaISO()%REGISTRO_GIOCHI.length];
 }
 
@@ -112,7 +120,14 @@ function disegnaProfezie(){
 function disegnaGioco(){
   const g=giocoSettimana();
   document.getElementById("titolo-gioco-run").textContent=S("titolo_run",{g:g.nome,d:chiaveGiorno()});
-  g.monta(document.getElementById("corpo-gioco"), seedGiorno(), fineRun);
+  const corpo=document.getElementById("corpo-gioco");
+  corpo.innerHTML="";                       /* via il gioco precedente, per pulizia */
+  try{
+    g.monta(corpo, seedGiorno(), fineRun);
+  }catch(e){
+    console.error("[motore] gioco "+g.id+" non montato:", e);
+    corpo.innerHTML='<div class="stub">'+S("gioco_errore")+" "+e.message+'</div>';
+  }
 }
 
 /* --- Fine run: calcolo verdetti, streak, veggente --- */
