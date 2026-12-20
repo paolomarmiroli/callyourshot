@@ -28,7 +28,7 @@
     VEL_MAX_PX: 420,               /* tetto (era 380) */
     RAMP_VEL: 0.05,
     VITE_INIZIALI: 2,              /* 2 VITE */
-    TETTO_TEMPO_S: 240,            /* 5 minuti */
+    TETTO_TEMPO_S: 300,            /* 5 minuti */
     COLONNE: 10, RIGHE_MURO: 10,
     MATTONE_W: 29, MATTONE_H: 14,
     MURO_X0: 12, MURO_Y0: 46,

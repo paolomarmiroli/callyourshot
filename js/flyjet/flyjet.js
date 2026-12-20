@@ -1,16 +1,23 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/flyjet/flyjet.js
-   M4.1 v1.1 — Fly Jet (versione FACILE)
+   M4.1 v1.2 — Fly Jet (pallone aerostatico)
    ----------------------------------------------------------------------------
-   TUNING v1.1 (dopo collaudo: "molto difficile, con 5 vite non si finisce"):
-   - 3 vite iniziali (era 2), invulnerabilita' 2,0 s dopo un colpo (era 1,6)
-   - respawn a mezz'aria dopo lo schianto al suolo (niente vite perse a raffica)
-   - hitbox ridotta a 9 px (era 11): si sfiorano piu' facilmente gli ostacoli
-   - traguardo a 1500 m (era 2000): run da ~80-100 s
-   - scorrimento piu' dolce: 165 -> 250 px/s (era 200 -> 360)
-   - ostacoli piu' corti e piu' distanziati; missili piu' lenti e rari
-   - primi ~55 m senza ostacoli (partenza morbida)
+   NOVITA' v1.2:
+   - IL CONGEGNO E' UN PALLONE AEROSTATICO (niente zainetto a reazione):
+     cesto, corde, fuso a spicchi e bruciatore che si accende mentre si sale.
+     E' la differenziazione visiva dal genere: il salto e' dato dal bruciatore,
+     la discesa lasciando raffreddare il pallone.
+   - OSTACOLI RIFATTI:
+       fulmine   (era "zapper" dal soffitto)  -> nuvola + saetta a zig-zag
+       fiamma    (era "zapper" dal suolo)     -> getto di fuoco da un bruciatore
+       drone     (era "barra")                -> drone con eliche e luce rossa
+       uccello   (era "missile")              -> stormo che arriva da destra
+     La logica di collisione e' IDENTICA (stessi rettangoli): cambia solo il
+     disegno e il nome interno del tipo.
+   - GRAVITA' a 500 (valore trovato in collaudo dall'owner): discesa morbida.
+     SPINTA resta 1850: sale deciso, scende piano.
+   - Testi d'avvio aggiornati ("tieni premuto per salire").
    ----------------------------------------------------------------------------
    CONTRATTO:
      window.avviaFlyJet(seed, fine [, contenitore])
@@ -18,8 +25,8 @@
                  extra: { distanza_m, monete, ostacoli_superati,
                           durata_s, vite_perse, causa } }
    CONTROLLI:
-     - tieni premuto (dito/mouse) in qualsiasi punto del campo: spinta;
-       lasci: gravita'. In alternativa barra spaziatrice / frecce.
+     - tieni premuto (dito/mouse) in qualsiasi punto del campo: bruciatore;
+       lasci: il pallone scende. In alternativa barra spaziatrice / frecce.
      - H: audio on/off
    FINE RUN: 3 vite esaurite ("incidente"), 1500 m ("traguardo"),
      oppure 300 s ("tempo scaduto").
@@ -31,17 +38,17 @@
 
   var FJ_CONFIG = {
     LARGHEZZA: 320, ALTEZZA: 480,
-    GIOCATORE_X: 76,              /* x fissa del pilota sullo schermo */
-    GRAVITA: 500,                 /* px/s^2 verso il basso */
-    SPINTA: 1850,                 /* px/s^2 verso l'alto (tenendo premuto) */
+    GIOCATORE_X: 76,              /* x fissa del pallone sullo schermo */
+    GRAVITA: 500,                 /* px/s^2 verso il basso (tarato in collaudo) */
+    SPINTA: 1850,                 /* px/s^2 verso l'alto (bruciatore acceso) */
     VY_MAX: 400,                  /* velocita' verticale massima */
     PX_PER_M: 12,                 /* 12 px = 1 m */
-    DISTANZA_TRAGUARDO_M: 1500,   /* era 2000 */
-    VEL_BASE: 165, VEL_MAX: 250,  /* scorrimento piu' dolce (era 200 -> 360) */
-    VITE_INIZIALI: 3,             /* era 2 */
+    DISTANZA_TRAGUARDO_M: 1500,
+    VEL_BASE: 165, VEL_MAX: 250,  /* scorrimento dolce */
+    VITE_INIZIALI: 3,
     TETTO_TEMPO_S: 300,
-    INVULNERABILE_S: 2.0,         /* era 1,6 */
-    RAGGIO_COLLISIONE: 9,         /* era 11: hitbox piu' permissiva */
+    INVULNERABILE_S: 2.0,         /* dopo un colpo */
+    RAGGIO_COLLISIONE: 9,         /* hitbox piu' piccola del pallone: perdona */
     PRIMI_METRI_GENTILI: 55,      /* nessun ostacolo nei primi 55 m */
     Punti: { distanza: 50, monete_per: 0.5, monete_max: 20,
              ostacoli_rif: 30, ostacoli: 15, traguardo: 15 }
@@ -102,7 +109,7 @@
     var W = FJ_CONFIG.LARGHEZZA, H = FJ_CONFIG.ALTEZZA;
     var PX = FJ_CONFIG.GIOCATORE_X;
     var SUOLO_Y = H - 46;              /* superficie del suolo */
-    var TETTO_Y = 26;                  /* limite alto (sotto la HUD) */
+    var TETTO_Y = 48;                  /* limite alto (sotto la HUD: ci sta il pallone) */
     var RAGGIO = FJ_CONFIG.RAGGIO_COLLISIONE;
 
     var seedN = (typeof seed === "number") ? seed : 42;
@@ -112,7 +119,8 @@
       moneteX: 260
     };
 
-    var ostacoli = [];   /* {tipo:"zapper"|"barra"|"missile", x, y, w, h, vx} */
+    /* ostacoli in coord. mondo: {tipo:"fulmine"|"fiamma"|"drone"|"uccello", x, y, w, h, vx} */
+    var ostacoli = [];
     var monete = [];     /* {x, y} */
 
     var S = {
@@ -160,24 +168,24 @@
         var x = gen.prossimoX;
         var r = gen.rng();
         if (r < 0.34) {
-          /* scarica elettrica appesa al soffitto: piu' corta di prima */
+          /* fulmine dalla nuvola */
           var L1 = 55 + gen.rng() * (45 + diff * 50);
-          ostacoli.push({ tipo: "zapper", x: x, y: TETTO_Y, w: 12, h: L1, vx: 0 });
+          ostacoli.push({ tipo: "fulmine", x: x, y: TETTO_Y, w: 12, h: L1, vx: 0 });
         } else if (r < 0.68) {
-          /* scarica elettrica che sale dal suolo */
+          /* getto di fuoco dal suolo */
           var L2 = 55 + gen.rng() * (45 + diff * 50);
-          ostacoli.push({ tipo: "zapper", x: x, y: SUOLO_Y - L2, w: 12, h: L2, vx: 0 });
+          ostacoli.push({ tipo: "fiamma", x: x, y: SUOLO_Y - L2, w: 12, h: L2, vx: 0 });
         } else if (r < 0.90) {
-          /* sbarra orizzontale fluttuante: piu' stretta */
+          /* drone in volo orizzontale */
           var yy = 130 + gen.rng() * (SUOLO_Y - 220);
-          ostacoli.push({ tipo: "barra", x: x, y: yy, w: 50 + gen.rng() * 28, h: 12, vx: 0 });
+          ostacoli.push({ tipo: "drone", x: x, y: yy, w: 50 + gen.rng() * 28, h: 12, vx: 0 });
         } else {
-          /* missile: raro (10%) e piu' lento */
+          /* stormo che arriva da destra, piu' veloce */
           var ym = 110 + gen.rng() * (SUOLO_Y - 200);
-          ostacoli.push({ tipo: "missile", x: x + 240, y: ym, w: 30, h: 12,
-                          vx: -(35 + 45 * diff) });
+          ostacoli.push({ tipo: "uccello", x: x + 250, y: ym, w: 26, h: 14,
+                          vx: -(40 + 50 * diff) });
         }
-        /* respiro: 320 px di base (era 235), si stringe poco col crescere */
+        /* respiro: 320 px di base, si stringe poco col crescere */
         var gap = 320 - diff * 60 + gen.rng() * 140;
         gen.prossimoX += gap;
       }
@@ -243,12 +251,13 @@
         });
       }
     }
+    /* braci del bruciatore (partono sotto il fuso, ricadono e restano indietro) */
     function _fiamma() {
       S.particelle.push({
-        x: PX - 10 + Math.random() * 3, y: S.y + 10 + Math.random() * 4,
-        vx: -60 - Math.random() * 70, vy: 30 + Math.random() * 60,
-        vita: 0.18 + Math.random() * 0.18,
-        r: 2 + Math.random() * 2.4,
+        x: PX + (Math.random() - 0.5) * 8, y: S.y + 4,
+        vx: -20 - Math.random() * 30, vy: 26 + Math.random() * 34,
+        vita: 0.16 + Math.random() * 0.16,
+        r: 1.6 + Math.random() * 2,
         colore: Math.random() < 0.5 ? "#ffb347" : "#ff7043"
       });
     }
@@ -261,7 +270,7 @@
       for (var i = S.particelle.length - 1; i >= 0; i--) {
         var p = S.particelle[i];
         p.vita -= dt;
-        p.x += p.vx * dt - scorr; p.y += p.vy * dt; p.vy += 120 * dt;
+        p.x += p.vx * dt - scorr; p.y += p.vy * dt; p.vy += 40 * dt;
         if (p.vita <= 0) S.particelle.splice(i, 1);
       }
       for (var j = S.etichette.length - 1; j >= 0; j--) {
@@ -281,7 +290,7 @@
       S.flashDanno = 0.25;
       _sfx("morte");
       _sparks(PX, S.y, 18, "#ff5a4a");
-      /* libera la zona davanti al pilota per dare un attimo di respiro */
+      /* libera la zona davanti al pallone per dare un attimo di respiro */
       for (var i = ostacoli.length - 1; i >= 0; i--) {
         var sx = ostacoli[i].x - S.distanzaPx;
         if (sx > PX - 40 && sx < PX + 190) ostacoli.splice(i, 1);
@@ -337,7 +346,7 @@
     function _update(dt) {
       if (S.finita) return;
 
-      /* prima del primo tocco: il pilota flotta, il mondo non scorre */
+      /* prima del primo tocco: il pallone oscilla, il mondo non scorre */
       if (!S.iniziata) {
         S.y = H * 0.45 + Math.sin(_ora() / 300) * 6;
         _aggiornaParticelle(dt);
@@ -362,7 +371,7 @@
       if (S.y < TETTO_Y) { S.y = TETTO_Y; if (S.vy < 0) S.vy = 0; }
       if (S.spinta && S.particelle.length < 260) _fiamma();
 
-      /* suolo: schianto (una volta sola, poi si riparte in volo) */
+      /* suolo: schianto del cesto (una volta sola, poi si riparte in volo) */
       if (S.y >= SUOLO_Y - 12) {
         S.y = SUOLO_Y - 12;
         if (S.vy > 0) S.vy = 0;
@@ -489,42 +498,106 @@
         var sx = o.x - cam;
         if (sx > W + 40 || sx + o.w < -40) continue;
 
-        if (o.tipo === "missile") {
-          /* scia */
-          ctx.fillStyle = "rgba(255,120,80,0.5)";
+        if (o.tipo === "uccello") {
+          /* stormo che arriva da destra: punta a sinistra */
+          var cxu = sx + o.w / 2, cyu = o.y + o.h / 2;
+          var flap = Math.sin(t * 18 + i * 1.1);
+          ctx.strokeStyle = "rgba(255,255,255,0.16)";
+          ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(sx + o.w + 26, o.y + o.h / 2);
-          ctx.lineTo(sx + o.w, o.y + 1);
-          ctx.lineTo(sx + o.w, o.y + o.h - 1);
+          ctx.moveTo(sx + o.w + 6, cyu - 3); ctx.lineTo(sx + o.w + 26, cyu - 3);
+          ctx.moveTo(sx + o.w + 8, cyu + 3); ctx.lineTo(sx + o.w + 22, cyu + 3);
+          ctx.stroke();
+          /* ali */
+          ctx.fillStyle = "#3b4a6b";
+          ctx.beginPath();
+          ctx.moveTo(cxu + 1, cyu - 2);
+          ctx.lineTo(cxu + 9, cyu - 10 - 5 * flap);
+          ctx.lineTo(cxu + 13, cyu - 2);
+          ctx.closePath(); ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(cxu + 1, cyu + 2);
+          ctx.lineTo(cxu + 9, cyu + 10 + 5 * flap);
+          ctx.lineTo(cxu + 13, cyu + 2);
           ctx.closePath(); ctx.fill();
           /* corpo */
-          ctx.fillStyle = "#e64a3b";
-          ctx.fillRect(sx + 4, o.y + 1, o.w - 6, o.h - 2);
-          ctx.fillStyle = "#ff9a8a";
+          ctx.fillStyle = "#2f3540";
           ctx.beginPath();
-          ctx.moveTo(sx, o.y + o.h / 2);
-          ctx.lineTo(sx + 6, o.y + 1);
-          ctx.lineTo(sx + 6, o.y + o.h - 1);
+          ctx.ellipse(cxu, cyu, 9, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          /* becco */
+          ctx.fillStyle = "#ffb347";
+          ctx.beginPath();
+          ctx.moveTo(cxu - 9, cyu);
+          ctx.lineTo(cxu - 15, cyu + 2);
+          ctx.lineTo(cxu - 9, cyu + 4);
           ctx.closePath(); ctx.fill();
-          ctx.fillStyle = "#f0e9d8";
-          ctx.fillRect(sx + 12, o.y + 4, 4, 4);
+          /* occhio */
+          ctx.fillStyle = "#fff";
+          ctx.beginPath(); ctx.arc(cxu - 4, cyu - 2, 1.5, 0, Math.PI * 2); ctx.fill();
+        } else if (o.tipo === "drone") {
+          /* drone orizzontale con eliche e luce rossa */
+          var cxd = sx + o.w / 2, cyd = o.y + o.h / 2;
+          var spin = Math.sin(t * 30 + i) * 9;
+          ctx.strokeStyle = "rgba(220,230,255,0.75)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cxd - 16 - spin, o.y - 6); ctx.lineTo(cxd - 16 + spin, o.y - 6);
+          ctx.moveTo(cxd + 16 - spin, o.y - 6); ctx.lineTo(cxd + 16 + spin, o.y - 6);
+          ctx.stroke();
+          ctx.fillStyle = "#3f4658";
+          ctx.fillRect(sx, o.y, o.w, o.h);
+          ctx.fillStyle = "#7c85a0";
+          ctx.fillRect(sx + 3, o.y + 2, o.w - 6, 2);
+          ctx.fillStyle = "#2b3142";
+          ctx.fillRect(sx + 4, o.y + o.h - 3, o.w - 8, 3);
+          ctx.fillStyle = (Math.floor(t * 4 + i) % 2) ? "#ff5a4a" : "#7a2020";
+          ctx.beginPath(); ctx.arc(sx + o.w - 5, o.y + 5, 2, 0, Math.PI * 2); ctx.fill();
+        } else if (o.tipo === "fiamma") {
+          /* getto di fuoco dal suolo */
+          var cxf = sx + o.w / 2, base = o.y + o.h, top = o.y;
+          ctx.fillStyle = "#4b5563";
+          ctx.fillRect(sx - 6, SUOLO_Y - 4, o.w + 12, 6);
+          var g2 = ctx.createLinearGradient(0, base, 0, top);
+          g2.addColorStop(0, "rgba(255,240,150,0.95)");
+          g2.addColorStop(0.5, "rgba(255,150,40,0.85)");
+          g2.addColorStop(1, "rgba(255,60,20,0)");
+          var fl = Math.sin(t * 14 + i) * 3;
+          ctx.beginPath();
+          ctx.moveTo(cxf - 9, base);
+          ctx.quadraticCurveTo(cxf - 8 + fl, (base + top) / 2, cxf + fl, top);
+          ctx.quadraticCurveTo(cxf + 8 + fl, (base + top) / 2, cxf + 9, base);
+          ctx.closePath();
+          ctx.fillStyle = g2;
+          ctx.fill();
         } else {
-          /* scarica elettrica (zapper o barra) */
-          var puls = 0.55 + 0.45 * Math.abs(Math.sin(t * 9 + i * 1.7));
-          ctx.fillStyle = "rgba(255,235,120,0.18)";
-          ctx.fillRect(sx - 4, o.y - 2, o.w + 8, o.h + 4);
-          ctx.fillStyle = "rgba(255,222,80," + puls.toFixed(2) + ")";
-          ctx.fillRect(sx + 2, o.y + 2, o.w - 4, o.h - 4);
-          ctx.fillStyle = "#fff6c0";
-          ctx.fillRect(sx + 5, o.y + 4, 2, o.h - 8);
-          /* elettrodi */
-          ctx.fillStyle = "#9aa0a8";
-          if (o.tipo === "zapper" && o.y <= TETTO_Y + 1) {
-            ctx.fillRect(sx - 4, o.y - 4, o.w + 8, 6);
-          } else {
-            ctx.fillRect(sx - 3, o.y - 4, o.w + 6, 5);
-            ctx.fillRect(sx - 3, o.y + o.h - 1, o.w + 6, 5);
-          }
+          /* fulmine: nuvola in alto + saetta a zig-zag */
+          var cxl = sx + o.w / 2;
+          var puls = 0.55 + 0.45 * Math.abs(Math.sin(t * 11 + i * 1.3));
+          ctx.fillStyle = "#5b5f7a";
+          ctx.beginPath();
+          ctx.ellipse(cxl - 8, o.y + 4, 15, 9, 0, 0, Math.PI * 2);
+          ctx.ellipse(cxl + 16, o.y + 4, 15, 9, 0, 0, Math.PI * 2);
+          ctx.fill();
+          var topY = o.y + 8, botY = o.y + o.h;
+          var h3 = botY - topY;
+          ctx.beginPath();
+          ctx.moveTo(cxl - 3, topY);
+          ctx.lineTo(cxl + 5, topY + h3 * 0.25);
+          ctx.lineTo(cxl - 4, topY + h3 * 0.5);
+          ctx.lineTo(cxl + 5, topY + h3 * 0.75);
+          ctx.lineTo(cxl - 1, botY);
+          ctx.lineTo(cxl + 4, botY);
+          ctx.lineTo(cxl + 10, topY + h3 * 0.75);
+          ctx.lineTo(cxl + 2, topY + h3 * 0.5);
+          ctx.lineTo(cxl + 10, topY + h3 * 0.25);
+          ctx.lineTo(cxl + 3, topY);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(255,238,140," + puls.toFixed(2) + ")";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255,255,255,0.85)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
         }
       }
     }
@@ -549,46 +622,79 @@
       }
     }
 
+    /* Il pallone aerostatico: S.y e' il centro del pallone (per la collisione) */
     function _disegnaPilota() {
       var x = PX, y = S.y;
       if (S.invuln > 0 && Math.floor(_ora() / 90) % 2 === 0) return;
 
-      /* zainetto (dietro) */
-      ctx.fillStyle = "#4b5563";
-      ctx.fillRect(x - 13, y - 8, 8, 18);
-      ctx.fillStyle = "#7c5cff";
-      ctx.fillRect(x - 13, y - 1, 8, 4);
-      /* ugello */
-      ctx.fillStyle = "#2f3540";
-      ctx.fillRect(x - 12, y + 9, 6, 4);
-
-      /* corpo */
-      ctx.fillStyle = "#ff8a3d";
+      /* corde */
+      ctx.strokeStyle = "rgba(240,237,230,0.55)";
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x - 7, y - 6, 15, 20, 5); else ctx.rect(x - 7, y - 6, 15, 20);
-      ctx.fill();
-      ctx.fillStyle = "#ffb26b";
-      ctx.fillRect(x - 5, y + 2, 11, 3);
-
-      /* testa */
-      ctx.fillStyle = "#f2c9a0";
-      ctx.beginPath(); ctx.arc(x + 2, y - 12, 8, 0, Math.PI * 2); ctx.fill();
-      /* casco e occhiali */
-      ctx.fillStyle = "#3b4a6b";
-      ctx.beginPath(); ctx.arc(x + 2, y - 14, 8.5, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = "#cfe8ff";
-      ctx.fillRect(x + 1, y - 14, 9, 5);
-      ctx.fillStyle = "#2b3448";
-      ctx.fillRect(x + 8, y - 14, 2, 5);
-      /* braccio che regge lo zainetto */
-      ctx.strokeStyle = "#f2c9a0"; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(x - 4, y - 2); ctx.lineTo(x - 11, y + 2); ctx.stroke();
-      /* gambe */
-      ctx.strokeStyle = "#3b4a6b"; ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(x - 2, y + 13); ctx.lineTo(x - 5, y + 19);
-      ctx.moveTo(x + 4, y + 13); ctx.lineTo(x + 7, y + 19);
+      ctx.moveTo(x - 6, y + 9); ctx.lineTo(x - 11, y + 1);
+      ctx.moveTo(x + 6, y + 9); ctx.lineTo(x + 11, y + 1);
       ctx.stroke();
+
+      /* fuso (cupola) con spicchi */
+      var cx = x, cy = y - 12, rx = 17, ry = 15;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = "#e64a3b";
+      ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+      ctx.fillStyle = "#ffd166";
+      ctx.fillRect(cx - 8, cy - ry, 5, ry * 2);
+      ctx.fillRect(cx + 3, cy - ry, 5, ry * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.18)";
+      ctx.beginPath();
+      ctx.ellipse(cx - 6, cy - 7, 6, 4, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = "rgba(0,0,0,0.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      /* bruciatore acceso mentre si sale */
+      if (S.spinta) {
+        ctx.fillStyle = "#ffb347";
+        ctx.beginPath();
+        ctx.moveTo(x - 3, y + 2);
+        ctx.lineTo(x, y - 4 - Math.abs(Math.sin(_ora() / 40)) * 2);
+        ctx.lineTo(x + 3, y + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#fff3c0";
+        ctx.beginPath();
+        ctx.moveTo(x - 1.5, y + 2);
+        ctx.lineTo(x, y - 2);
+        ctx.lineTo(x + 1.5, y + 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      /* cesto */
+      ctx.fillStyle = "#8a5a2b";
+      ctx.fillRect(x - 8, y + 9, 16, 11);
+      ctx.fillStyle = "#6b4420";
+      ctx.fillRect(x - 8, y + 9, 16, 2);
+      ctx.fillRect(x - 8, y + 17, 16, 1);
+      ctx.strokeStyle = "rgba(0,0,0,0.25)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x - 8.5, y + 9.5, 17, 10);
+
+      /* pilota: testa e spalle sopra il bordo del cesto */
+      ctx.fillStyle = "#f2c9a0";
+      ctx.beginPath(); ctx.arc(x, y + 11, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#3b4a6b";
+      ctx.beginPath(); ctx.arc(x, y + 9, 5.4, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = "#1a1a22";
+      ctx.beginPath();
+      ctx.arc(x - 1.8, y + 11, 0.9, 0, Math.PI * 2);
+      ctx.arc(x + 1.8, y + 11, 0.9, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     function _disegnaEffetti() {
@@ -652,10 +758,10 @@
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(240,237,230,0.92)";
       ctx.font = "bold 13px 'Segoe UI', sans-serif";
-      ctx.fillText("tieni premuto per volare", W / 2, H * 0.62);
+      ctx.fillText("tieni premuto per salire", W / 2, H * 0.62);
       ctx.font = "11px 'Segoe UI', sans-serif";
       ctx.fillStyle = "rgba(240,237,230,0.55)";
-      ctx.fillText("lascia per scendere \u00b7 schiva le scariche", W / 2, H * 0.62 + 18);
+      ctx.fillText("lascia per scendere \u00b7 evita fulmini e fiamme", W / 2, H * 0.62 + 18);
       ctx.textAlign = "left";
     }
 
