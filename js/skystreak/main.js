@@ -17,6 +17,14 @@
 // - PUNTEGGIO COMPOSITO GIORNALIERO (opzione B firmata):
 //   ondata/40*60 + vite*10 + bonus tattica fino a 10.
 //   Il punteggio "grezzo" del gioco resta invariato.
+//
+// AUDIO (M5.2): TUTTO l'audio di Sky Streak e' delegato al modulo
+// unico js/audio.js (window.CYS_AUDIO): un solo AudioContext, un
+// solo mute, un solo volume per tutti i giochi. Qui restano solo
+// le chiamate (CYS_AUDIO.sparo(), .esplosione(), .allarme(), ...).
+// Il blocco WebAudio locale della 1.4 e' stato rimosso.
+// Aggiunta la musica del tema "spazio" (parte con la scelta della
+// tattica, si ferma a fine partita).
 // ============================================================
 
 const CONFIG = {
@@ -94,92 +102,17 @@ function salvaRecord(punti) {
   try { localStorage.setItem(CONFIG.chiaveRecord, String(punti)); } catch (e) { }
 }
 
-// ======================= AUDIO SINTETICO (WebAudio) =======================
-
-let audioCtx = null;
-
-function getAudio() {
-  if (!audioCtx) {
-    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
-    catch (e) { audioCtx = null; }
-  }
-  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-  return audioCtx;
-}
-
-function suonoSparo() {
-  const ctx = getAudio(); if (!ctx) return;
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = 'square';
-  o.frequency.setValueAtTime(880, ctx.currentTime);
-  o.frequency.exponentialRampToValueAtTime(220, ctx.currentTime + 0.08);
-  g.gain.setValueAtTime(0.05 * CONFIG.volume, ctx.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
-  o.connect(g); g.connect(ctx.destination);
-  o.start(); o.stop(ctx.currentTime + 0.1);
-}
-
-function suonoEsplosione() {
-  const ctx = getAudio(); if (!ctx) return;
-  const durata = 0.25;
-  const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * durata), ctx.sampleRate);
-  const dati = buffer.getChannelData(0);
-  for (let i = 0; i < dati.length; i++) {
-    dati[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / dati.length, 2);
-  }
-  const sorgente = ctx.createBufferSource(); sorgente.buffer = buffer;
-  const filtro = ctx.createBiquadFilter();
-  filtro.type = 'lowpass'; filtro.frequency.value = 900;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.25 * CONFIG.volume, ctx.currentTime);
-  sorgente.connect(filtro); filtro.connect(g); g.connect(ctx.destination);
-  sorgente.start();
-}
-
-function suonoColpoSubito() {
-  const ctx = getAudio(); if (!ctx) return;
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = 'sawtooth';
-  o.frequency.setValueAtTime(200, ctx.currentTime);
-  o.frequency.exponentialRampToValueAtTime(55, ctx.currentTime + 0.3);
-  g.gain.setValueAtTime(0.22 * CONFIG.volume, ctx.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.32);
-  o.connect(g); g.connect(ctx.destination);
-  o.start(); o.stop(ctx.currentTime + 0.35);
-}
-
-function suonoArpeggio(notaBase, versoLalto) {
-  const ctx = getAudio(); if (!ctx) return;
-  const semi = versoLalto ? [0, 4, 7, 12] : [12, 7, 4, 0];
-  semi.forEach(function (semitono, i) {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    const inizio = ctx.currentTime + i * 0.13;
-    o.type = 'triangle';
-    o.frequency.value = notaBase * Math.pow(2, semitono / 12);
-    g.gain.setValueAtTime(0.0001, inizio);
-    g.gain.linearRampToValueAtTime(0.18 * CONFIG.volume, inizio + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.001, inizio + 0.4);
-    o.connect(g); g.connect(ctx.destination);
-    o.start(inizio); o.stop(inizio + 0.45);
-  });
-}
-function suonoVittoria()  { suonoArpeggio(523, true);  }
-function suonoSconfitta() { suonoArpeggio(392, false); }
-
-function suonoAllarme() {
-  const ctx = getAudio(); if (!ctx) return;
-  [0, 0.35].forEach(function (pausa) {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    const inizio = ctx.currentTime + pausa;
-    o.type = 'square';
-    o.frequency.setValueAtTime(660, inizio);
-    o.frequency.linearRampToValueAtTime(880, inizio + 0.25);
-    g.gain.setValueAtTime(0.12 * CONFIG.volume, inizio);
-    g.gain.exponentialRampToValueAtTime(0.001, inizio + 0.3);
-    o.connect(g); g.connect(ctx.destination);
-    o.start(inizio); o.stop(inizio + 0.32);
-  });
-}
+// ======================= AUDIO (delegato a js/audio.js) =======================
+// Un solo modulo audio per tutto il progetto: window.CYS_AUDIO.
+// Se il modulo non e' caricato (file aperto da solo senza audio.js),
+// le chiamate restano silenziose e il gioco funziona lo stesso.
+function getAudio() { return (window.CYS_AUDIO ? CYS_AUDIO.avvia() : null); }
+function suonoSparo()       { if (window.CYS_AUDIO) CYS_AUDIO.sparo(); }
+function suonoEsplosione()  { if (window.CYS_AUDIO) CYS_AUDIO.esplosione(); }
+function suonoColpoSubito() { if (window.CYS_AUDIO) CYS_AUDIO.colpoSubito(); }
+function suonoVittoria()    { if (window.CYS_AUDIO) CYS_AUDIO.vittoria(); }
+function suonoSconfitta()   { if (window.CYS_AUDIO) CYS_AUDIO.sconfitta(); }
+function suonoAllarme()     { if (window.CYS_AUDIO) CYS_AUDIO.allarme(); }
 
 // ======================= GIOCO =======================
 
@@ -360,6 +293,10 @@ class ScenaGioco extends Phaser.Scene {
 
     this.testoDottrina.setText('TATTICA  ' + dottrina.nome);
     this.testoDottrina.setColor(dottrina.colore);
+
+    // Musica del tema "spazio" (modulo audio unico) solo in modalita' motore:
+    // da solo il file resta come la 1.3 (muto).
+    if (this.callbackFine && window.CYS_AUDIO) CYS_AUDIO.musica('spazio');
 
     this.timerSparo = this.time.addEvent({
       delay: dottrina.cadenzaSparo, loop: true,
@@ -824,6 +761,7 @@ class ScenaGioco extends Phaser.Scene {
     this.fineGioco = true;
     this.fiammaSx.setVisible(false);
     this.fiammaDx.setVisible(false);
+    if (window.CYS_AUDIO) CYS_AUDIO.ferma();
     suonoSconfitta();
     this.logKillTest();
     this.segnalaFine(false);
@@ -854,6 +792,7 @@ class ScenaGioco extends Phaser.Scene {
     if (this.vittoriaMostrata || this.fineGioco) return;
     this.vittoriaMostrata = true;
     this.fineGioco = true;
+    if (window.CYS_AUDIO) CYS_AUDIO.ferma();
     const bonusVittoria = 1000;
     const bonusVite = this.vite * 300;
     this.punti += bonusVittoria + bonusVite;
@@ -1072,4 +1011,3 @@ if (document.getElementById('gioco')) {
     scene: ScenaGioco
   });
 }
-  

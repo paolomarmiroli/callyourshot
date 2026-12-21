@@ -1,23 +1,16 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/flyjet/flyjet.js
-   M4.1 v1.2 — Fly Jet (pallone aerostatico)
+   M4.1 v1.3 — Fly Jet (pallone aerostatico, seed deterministico)
    ----------------------------------------------------------------------------
-   NOVITA' v1.2:
-   - IL CONGEGNO E' UN PALLONE AEROSTATICO (niente zainetto a reazione):
-     cesto, corde, fuso a spicchi e bruciatore che si accende mentre si sale.
-     E' la differenziazione visiva dal genere: il salto e' dato dal bruciatore,
-     la discesa lasciando raffreddare il pallone.
-   - OSTACOLI RIFATTI:
-       fulmine   (era "zapper" dal soffitto)  -> nuvola + saetta a zig-zag
-       fiamma    (era "zapper" dal suolo)     -> getto di fuoco da un bruciatore
-       drone     (era "barra")                -> drone con eliche e luce rossa
-       uccello   (era "missile")              -> stormo che arriva da destra
-     La logica di collisione e' IDENTICA (stessi rettangoli): cambia solo il
-     disegno e il nome interno del tipo.
-   - GRAVITA' a 500 (valore trovato in collaudo dall'owner): discesa morbida.
-     SPINTA resta 1850: sale deciso, scende piano.
-   - Testi d'avvio aggiornati ("tieni premuto per salire").
+   NOVITA' v1.3:
+   - GENERATORE SEPARATO PER LE MONETE (gen.rngMonete): prima ostacoli e
+     monete consumavano lo stesso rng, quindi l'ordine delle estrazioni
+     dipendeva dal timing dei frame e lo stesso seed poteva dare percorsi
+     leggermente diversi tra una run e l'altra. Ora: stesso seed = stesso
+     percorso IDENTICO, sempre.
+   - (v1.2) pallone aerostatico, ostacoli rifatti (fulmine, fiamma, drone,
+     uccello), GRAVITA' 500.
    ----------------------------------------------------------------------------
    CONTRATTO:
      window.avviaFlyJet(seed, fine [, contenitore])
@@ -114,7 +107,8 @@
 
     var seedN = (typeof seed === "number") ? seed : 42;
     var gen = {
-      rng: _mulberry32(((seedN >>> 0) ^ 0xF1E7A2) >>> 0),
+      rng: _mulberry32(((seedN >>> 0) ^ 0xF1E7A2) >>> 0),          /* ostacoli */
+      rngMonete: _mulberry32(((seedN >>> 0) ^ 0x30FFEE) >>> 0),    /* monete: flusso separato */
       prossimoX: FJ_CONFIG.PRIMI_METRI_GENTILI * FJ_CONFIG.PX_PER_M + 320,
       moneteX: 260
     };
@@ -193,10 +187,10 @@
 
     function _generaMoneteFinoA(limiteX) {
       while (gen.moneteX < limiteX) {
-        if (gen.rng() < 0.78) {
-          var n = 3 + Math.floor(gen.rng() * 4);
-          var baseY = 100 + gen.rng() * (SUOLO_Y - 220);
-          var arco = gen.rng() < 0.5;
+        if (gen.rngMonete() < 0.78) {
+          var n = 3 + Math.floor(gen.rngMonete() * 4);
+          var baseY = 100 + gen.rngMonete() * (SUOLO_Y - 220);
+          var arco = gen.rngMonete() < 0.5;
           for (var i = 0; i < n; i++) {
             var cx = gen.moneteX + i * 26;
             var cy = arco ? baseY - Math.sin((i / Math.max(1, n - 1)) * Math.PI) * 55 : baseY;
@@ -204,7 +198,7 @@
             if (!_ostacoloVicino(cx, cy)) monete.push({ x: cx, y: cy });
           }
         }
-        gen.moneteX += 170 + gen.rng() * 150;
+        gen.moneteX += 170 + gen.rngMonete() * 150;
       }
     }
 

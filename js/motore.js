@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — M5.1 · Motore
+   CallYourShot — M5.2 · Motore
    ------------------------------------------------------------
    Responsabilità: seed del giorno, rotazione settimanale, profezie,
    responso, streak, share, Veggente della settimana, i18n, DEBUG.
@@ -15,6 +15,22 @@
    monta() dentro try/catch (un errore di un gioco non lascia la
    schermata muta), e giocoSettimana() robusto di fronte a un
    indice DEBUG fuori intervallo.
+   ------------------------------------------------------------
+   M5.2: IL SIGILLO E' UN IMPEGNO.
+   - ST.sigillato: alla prima firma delle profezie lo stato si
+     congela. Le profezie si possono scegliere una volta sola e,
+     se la pagina viene ricaricata a metà partita, si rientra
+     direttamente nel gioco: niente ritorno alla schermata dei
+     pronostici, niente "rigiocata per imparare il campo".
+   - Una sola run ufficiale al giorno: al primo fine() si calcola
+     tutto e ST.finito blocca le successive (fineRun esce subito).
+   - ALLENAMENTO: dopo la run ufficiale compare sulla home un
+     pulsante "Allenamento" che rimonta lo stesso gioco con lo
+     stesso seed ma con un fine() fittizio: si gioca liberi, non
+     tocca punteggio, profezie, streak né veggente.
+     Prima del sigillo NON c'è: servirebbe solo a spiare il campo
+     prima di scommettere.
+   Chiavi i18n nuove: btn_allenamento, titolo_allenamento.
    ============================================================ */
 
 function _rngM(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};}
@@ -58,7 +74,8 @@ function giocoProssimoSettimana(){
 let ST=null;
 function caricaStato(){
   const raw=localStorage.getItem(BASE+"stato_"+chiaveGiorno());
-  ST=raw?JSON.parse(raw):{fase:"home",profezie:{},finito:false,puntiGioco:0,puntiProfezia:0,puntiTotali:0,dettaglio:"",verdetti:[],giorniStreak:0,veggente:0,condividi:""};
+  ST=raw?JSON.parse(raw):{fase:"home",profezie:{},sigillato:false,finito:false,puntiGioco:0,puntiProfezia:0,puntiTotali:0,dettaglio:"",verdetti:[],giorniStreak:0,veggente:0,condividi:""};
+  if(typeof ST.sigillato!=="boolean") ST.sigillato=false;   /* stati salvati prima di M5.2 */
 }
 function salvaStato(){ localStorage.setItem(BASE+"stato_"+chiaveGiorno(), JSON.stringify(ST)); }
 
@@ -95,6 +112,24 @@ function disegnaHome(){
     ? S("streak_bar",{n:s.conteggio, parola:s.conteggio===1?S("giorno"):S("giorni"), extra:s.conteggio===6?S("extra_6"):""})
     : S("streak_zero");
   document.getElementById("btn-inizia").textContent=ST.finito?S("btn_rivedi"):S("btn_inizia");
+  _assicuraBottoneAllenamento();          /* M5.2: compare solo a giornata chiusa */
+}
+
+/* M5.2 — il pulsante di allenamento esiste solo dopo la run ufficiale */
+function _assicuraBottoneAllenamento(){
+  let b=document.getElementById("btn-allenamento");
+  if(!b){
+    const rif=document.getElementById("btn-inizia");
+    if(!rif) return null;
+    b=document.createElement("button");
+    b.id="btn-allenamento";
+    b.className=rif.className;
+    b.onclick=avviaAllenamento;
+    rif.parentNode.insertBefore(b, rif.nextSibling);
+  }
+  b.textContent=S("btn_allenamento");
+  b.style.display=ST.finito?"":"none";
+  return b;
 }
 
 /* --- Profezie --- */
@@ -112,22 +147,42 @@ function disegnaProfezie(){
       '</div></div>';
     box.appendChild(div);
   });
-  box.querySelectorAll(".scelta").forEach(function(b){ b.onclick=function(){ ST.profezie[b.dataset.f]=b.dataset.v; salvaStato(); disegnaProfezie(); }; });
-  document.getElementById("btn-sigilla").disabled=!AMICI.every(function(f){return ST.profezie[f.id];});
+  /* M5.2: a firma avvenuta le scelte non si toccano più */
+  box.querySelectorAll(".scelta").forEach(function(b){
+    if(ST.sigillato){ b.disabled=true; return; }
+    b.onclick=function(){ ST.profezie[b.dataset.f]=b.dataset.v; salvaStato(); disegnaProfezie(); };
+  });
+  document.getElementById("btn-sigilla").disabled=ST.sigillato||!AMICI.every(function(f){return ST.profezie[f.id];});
 }
 
 /* --- Gioco: il motore monta il modulo della settimana --- */
-function disegnaGioco(){
+function _montaGioco(fineCb){
   const g=giocoSettimana();
   document.getElementById("titolo-gioco-run").textContent=S("titolo_run",{g:g.nome,d:chiaveGiorno()});
   const corpo=document.getElementById("corpo-gioco");
   corpo.innerHTML="";                       /* via il gioco precedente, per pulizia */
   try{
-    g.monta(corpo, seedGiorno(), fineRun);
+    g.monta(corpo, seedGiorno(), fineCb);
   }catch(e){
     console.error("[motore] gioco "+g.id+" non montato:", e);
     corpo.innerHTML='<div class="stub">'+S("gioco_errore")+" "+e.message+'</div>';
   }
+}
+function disegnaGioco(){
+  if(ST.finito){ schermo("s-risultato"); disegnaRisultato(); return; }  /* M5.2: chiusa, niente seconda run */
+  _montaGioco(fineRun);
+}
+
+/* M5.2 — ALLENAMENTO: stessa partita, nessun effetto sullo stato */
+function avviaAllenamento(){
+  if(!ST.finito) return;                    /* solo dopo la run ufficiale */
+  schermo("s-gioco");
+  document.getElementById("titolo-gioco-run").textContent=S("titolo_allenamento",{g:giocoSettimana().nome});
+  _montaGioco(fineAllenamento);
+}
+function fineAllenamento(){
+  /* il gioco ha finito: si torna alla home, lo stato non è stato toccato */
+  setTimeout(function(){ schermo("s-home"); disegnaHome(); }, 2200);
 }
 
 /* --- Fine run: calcolo verdetti, streak, veggente --- */
@@ -146,6 +201,7 @@ function fineRun(risultato){
   ST.puntiProfezia=pro;
   ST.puntiTotali=risultato.punti+pro;
   ST.finito=true;
+  ST.sigillato=true;                        /* M5.2: a giornata chiusa il sigillo è definitivo */
   ST.giorniStreak=aggiornaStreak();
   ST.veggente=aggiornaVeggente(pro);
   ST.condividi=creaCondividi();
@@ -204,8 +260,18 @@ function creaCondividi(){
 }
 
 /* --- Azioni --- */
-function iniziaGiornata(){ if(ST.finito){ disegnaRisultato(); return; } schermo("s-profezia"); disegnaProfezie(); }
-function sigilla(){ schermo("s-gioco"); disegnaGioco(); }
+function iniziaGiornata(){
+  if(ST.finito){ disegnaRisultato(); return; }
+  if(ST.sigillato){                          /* M5.2: sigillo = si va dritti in pista */
+    schermo("s-gioco"); disegnaGioco(); return;
+  }
+  schermo("s-profezia"); disegnaProfezie();
+}
+function sigilla(){
+  if(ST.finito){ disegnaRisultato(); return; }
+  if(!ST.sigillato){ ST.sigillato=true; salvaStato(); }   /* M5.2: da qui le profezie sono chiuse */
+  schermo("s-gioco"); disegnaGioco();
+}
 function copiaCondividi(){ navigator.clipboard.writeText(ST.condividi).then(function(){ alert(S("copiato_alert")); }); }
 function azzeraOggi(){ localStorage.removeItem(BASE+"stato_"+chiaveGiorno()); location.reload(); }
 
@@ -243,4 +309,9 @@ function azzeraDebug(){ localStorage.removeItem(BASE+"debug"); location.reload()
 /* --- Avvio --- */
 document.getElementById("titolo-app").addEventListener("click", registraTapTitolo);
 applicaStatiche();
-caricaStato(); disegnaHome(); schermo("s-home");
+caricaStato(); disegnaHome();
+if(ST.sigillato && !ST.finito){             /* M5.2: ricarica a metà partita -> si riprende il gioco */
+  schermo("s-gioco"); disegnaGioco();
+}else{
+  schermo("s-home");
+}

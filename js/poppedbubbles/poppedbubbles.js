@@ -1,11 +1,24 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/poppedbubbles/poppedbubbles.js
-   M5.1 v1.0 — Popped Bubbles (bubble shooter)
+   M5.1 v1.2 — Popped Bubbles (bubble shooter)
    ----------------------------------------------------------------------------
-   Bubble shooter con un orango di nome (per ora) "l'Orango": mira col dito,
-   doppio tap per sparare. Il personaggio tiene la bolla sopra la testa e la
-   lancia nella direzione in cui stai mirando.
+   NOVITA' v1.1: SCHEMI DEL GIORNO.
+   Oltre al campo "libero" (riempimento casuale) ci sono 7 sagome
+   riconoscibili scelte dal seed del giorno:
+     piramide · onda · arcobaleno · scacchiera · torri · anello · ali
+   Stesso giorno = stesso schema per tutti; domani = un altro.
+   Il seed decide anche l'eventuale specchiatura e i colori delle bolle.
+   ----------------------------------------------------------------------------
+   NOVITA' v1.2: LANCIO SOLO SU UGO.
+   Il doppio tap vale SOLO se fatto sull'orango (testa + spalle):
+     - tocco sull'orango  -> conta per il doppio tap, NON muove la mira
+     - tocco altrove / trascinamento -> muove la mira
+   Cosi' il secondo tocco del lancio non sposta piu' il colpo.
+   ----------------------------------------------------------------------------
+   Bubble shooter con un orango di nome Ugo: mira col dito, doppio tap su Ugo
+   per sparare. Il personaggio tiene la bolla sopra la testa e la lancia nella
+   direzione in cui stai mirando.
    CONTRATTO:
      window.avviaPoppedBubbles(seed, fine [, contenitore])
        fine -> { risolto, punti 0-100, dettaglio,
@@ -13,7 +26,7 @@
                           colpi_sparati, gruppo_massimo, durata_s, causa } }
    CONTROLLI:
      - trascina (dito/mouse): ruota la mira
-     - doppio tap (due tocchi entro 400 ms): spara
+     - doppio tap su Ugo (due tocchi entro 400 ms): spara
      - tastiera: frecce sinistra/destra ruotano la mira, spazio spara
      - H: audio on/off
    REGOLE:
@@ -47,6 +60,66 @@
 
   /* 4 colori (i primi 4 della lista), vivaci sul fondo scuro */
   var COLORI = ["#ff5a8a", "#4fc3f7", "#ffd166", "#8bd450", "#b388ff"];
+
+  /* ------------------------ schemi del muro (7 + libero) ------------------ */
+  /* '#' = bolla, '.' = vuoto. Righe da 11 caratteri; sulle righe dispari
+     l'ultimo carattere non viene usato (la riga esagonale ha 10 celle).
+     Tutte le sagome toccano la riga 0, quindi nessuna bolla "galleggia". */
+  var PB_FORME = [
+    { nome: "libero" },
+    { nome: "piramide", g: [
+      "###########",
+      ".#########.",
+      "..#######..",
+      "...#####...",
+      "....###....",
+      ".....#....."
+    ]},
+    { nome: "onda", g: [
+      "###########",
+      "###########",
+      "###########",
+      "######.....",
+      "#####......",
+      "###........"
+    ]},
+    { nome: "arcobaleno", g: [
+      "###########",
+      "###########",
+      ".####.####.",
+      "..##...##..",
+      "..#.....#.."
+    ]},
+    { nome: "scacchiera", g: [
+      "##.##.##.##",
+      "##.##.##.##",
+      ".##.##.##.#",
+      ".##.##.##.#",
+      "##.##.##.##",
+      "##.##.##.##"
+    ]},
+    { nome: "torri", g: [
+      "###.###.###",
+      "###.###.###",
+      "###.###.###",
+      "###.###.###",
+      "###.###.###"
+    ]},
+    { nome: "anello", g: [
+      "..#######..",
+      ".####.####.",
+      "###.....###",
+      ".####.####.",
+      "..#######.."
+    ]},
+    { nome: "ali", g: [
+      "##.......##",
+      "###.....###",
+      "####...####",
+      "#####.#####",
+      "###########"
+    ]}
+  ];
 
   /* ------------------------------ utilita' ------------------------------- */
 
@@ -159,6 +232,22 @@
       return -1;
     }
 
+    /* toglie le bolle non collegate al soffitto: nessuna bolla "appesa" in partenza */
+    function _potaStaccate() {
+      var visti = {}, coda = [];
+      for (var c = 0; c < _nRiga(0); c++) if (griglia[0][c] !== null) { visti["0," + c] = true; coda.push([0, c]); }
+      while (coda.length) {
+        var cur = coda.shift(), v = _vicinato(cur[0], cur[1]);
+        for (var i = 0; i < v.length; i++) {
+          var k = v[i][0] + "," + v[i][1];
+          if (visti[k]) continue; visti[k] = true; coda.push(v[i]);
+        }
+      }
+      for (var r = 0; r < RMAX; r++)
+        for (var cc = 0; cc < _nRiga(r); cc++)
+          if (griglia[r][cc] !== null && !visti[r + "," + cc]) griglia[r][cc] = null;
+    }
+
     function _genera() {
       var rng = _mulberry32(((seedN >>> 0) ^ 0xB0BB1E55) >>> 0);
       griglia = [];
@@ -167,13 +256,33 @@
         for (var c = 0; c < _nRiga(r); c++) fila.push(null);
         griglia.push(fila);
       }
-      for (var rr = 0; rr < PB_CONFIG.RIGHE_INIZIALI; rr++) {
-        for (var cc = 0; cc < _nRiga(rr); cc++) {
-          if (rr === 0 || rng() < 0.82) {
-            griglia[rr][cc] = Math.floor(rng() * PB_CONFIG.COLORI);
+
+      /* schema del giorno: 7 sagome + "libero", scelto dal seed */
+      var forma = PB_FORME[Math.floor(rng() * PB_FORME.length)];
+      var specchia = (forma.g && rng() < 0.5);
+
+      if (!forma.g) {
+        /* schema libero: prime righe piene, con qualche buco */
+        for (var rr = 0; rr < PB_CONFIG.RIGHE_INIZIALI; rr++) {
+          for (var cc = 0; cc < _nRiga(rr); cc++) {
+            if (rr === 0 || rng() < 0.82) {
+              griglia[rr][cc] = Math.floor(rng() * PB_CONFIG.COLORI);
+            }
+          }
+        }
+      } else {
+        for (var r2 = 0; r2 < forma.g.length && r2 < RMAX; r2++) {
+          var riga = forma.g[r2];
+          for (var c2 = 0; c2 < _nRiga(r2); c2++) {
+            var cc2 = specchia ? (_nRiga(r2) - 1 - c2) : c2;
+            if (riga.charAt(cc2) === "#") {
+              griglia[r2][c2] = Math.floor(rng() * PB_CONFIG.COLORI);
+            }
           }
         }
       }
+
+      _potaStaccate();
     }
 
     var rngCol = _mulberry32(((seedN >>> 0) ^ 0xA11CE77) >>> 0);
@@ -265,6 +374,15 @@
       var dx = x - OX, dy = y - OY;
       return _clamp(Math.atan2(dx, -dy), -PB_CONFIG.ANGOLO_MAX, PB_CONFIG.ANGOLO_MAX);
     }
+
+    /* la zona cliccabile dell'orango: testa + spalle/petto */
+    function _toccaUgo(x, y) {
+      var dx = x - OX, dy = y - PB_CONFIG.TIRATORE_Y;
+      if (dx * dx + dy * dy <= 22 * 22) return true;            /* testa */
+      var ex = (x - OX) / 36, ey = (y - (PB_CONFIG.TIRATORE_Y + 30)) / 28;
+      return ex * ex + ey * ey <= 1;                            /* spalle e petto */
+    }
+
     function _spara() {
       if (S.finita || S.stato !== "mira") return;
       S.stato = "volo";
@@ -287,8 +405,10 @@
         try { window.H2_AUDIO.avvia(); } catch (err) {}
       }
       var p = _pos(e);
-      if (!S.finita && S.stato === "mira") {
-        S.angolo = _angoloDaPunt(p.x, p.y);
+      if (S.finita || S.stato !== "mira") return;
+
+      if (_toccaUgo(p.x, p.y)) {
+        /* tocco sull'orango: NON muove la mira, conta solo per il doppio tap */
         var ora = _ora();
         if (S.ultimoTocco && (ora - S.ultimoTocco) <= PB_CONFIG.DOPPIO_TAP_MS) {
           S.ultimoTocco = 0;
@@ -296,13 +416,20 @@
         } else {
           S.ultimoTocco = ora;
         }
+        return;
       }
+
+      /* tocco altrove: si mira soltanto */
+      S.ultimoTocco = 0;
+      S.angolo = _angoloDaPunt(p.x, p.y);
     });
+
     canvas.addEventListener("pointermove", function (e) {
       if (e.buttons === 0 && e.pointerType === "mouse") return;
       var p = _pos(e);
       if (!S.finita && S.stato === "mira") S.angolo = _angoloDaPunt(p.x, p.y);
     });
+
     window.addEventListener("keydown", function (e) {
       if (e.code === "ArrowLeft") { S.angolo = _clamp(S.angolo - 0.07, -PB_CONFIG.ANGOLO_MAX, PB_CONFIG.ANGOLO_MAX); e.preventDefault(); }
       if (e.code === "ArrowRight") { S.angolo = _clamp(S.angolo + 0.07, -PB_CONFIG.ANGOLO_MAX, PB_CONFIG.ANGOLO_MAX); e.preventDefault(); }
@@ -688,7 +815,7 @@
         ctx.fillStyle = "rgba(240,237,230,0.65)";
         ctx.font = "11px 'Segoe UI', sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("trascina per mirare \u00b7 doppio tap per sparare", W / 2, H - 10);
+        ctx.fillText("trascina per mirare \u00b7 doppio tap su Ugo per sparare", W / 2, H - 10);
         ctx.textAlign = "left";
       }
 
