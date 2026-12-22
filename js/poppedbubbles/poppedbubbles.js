@@ -1,25 +1,21 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/poppedbubbles/poppedbubbles.js
-   M5.1 v1.2 — Popped Bubbles (bubble shooter)
+   M5.1 v1.3 — Popped Bubbles (bubble shooter)
    ----------------------------------------------------------------------------
-   NOVITA' v1.1: SCHEMI DEL GIORNO.
-   Oltre al campo "libero" (riempimento casuale) ci sono 7 sagome
-   riconoscibili scelte dal seed del giorno:
-     piramide · onda · arcobaleno · scacchiera · torri · anello · ali
-   Stesso giorno = stesso schema per tutti; domani = un altro.
-   Il seed decide anche l'eventuale specchiatura e i colori delle bolle.
-   ----------------------------------------------------------------------------
-   NOVITA' v1.2: LANCIO SOLO SU UGO.
-   Il doppio tap vale SOLO se fatto sull'orango (testa + spalle):
-     - tocco sull'orango  -> conta per il doppio tap, NON muove la mira
-     - tocco altrove / trascinamento -> muove la mira
-   Cosi' il secondo tocco del lancio non sposta piu' il colpo.
-   ----------------------------------------------------------------------------
-   Bubble shooter con un orango di nome Ugo: mira col dito, doppio tap su Ugo
-   per sparare. Il personaggio tiene la bolla sopra la testa e la lancia nella
-   direzione in cui stai mirando.
-   CONTRATTO:
+   NOVITA' v1.1: SCHEMI DEL GIORNO (7 sagome + libero, dal seed).
+   NOVITA' v1.2: LANCIO SOLO SU UGO (doppio tap sulla testa/spalle).
+   NOVITA' v1.3 (M5.4):
+   - HUD unica CYS_HUD: fascia 22 px (bolle | tempo | colpi).
+   - EFFETTI: scoppio elastico in cascata (40 ms tra una bolla e l'altra),
+     caduta rotante delle bolle staccate, mira "marciante" (i puntini scorrono
+     verso il bersaglio), rinculo di Ugo al lancio, battito di ciglia,
+     bolle di sfondo che salgono, riga di pericolo pulsante quando si avvicina.
+   - SUONI (js/audio.js): scoppio (altezza col gruppo), catena, colpo (Lancio),
+     monetina (capsule cadute), rimbalzo (pareti).
+   - Esporta window.PB_infoCampo(seed) -> {nBolle, nBolleTotaliIx}: serve a
+     giochi.js per la simulazione amici sui dati veri del campo del giorno.
+   CONTRATTO (invariato):
      window.avviaPoppedBubbles(seed, fine [, contenitore])
        fine -> { risolto, punti 0-100, dettaglio,
                  extra: { bolle_scoppiate, bolle_totali, bolle_cadute,
@@ -29,14 +25,6 @@
      - doppio tap su Ugo (due tocchi entro 400 ms): spara
      - tastiera: frecce sinistra/destra ruotano la mira, spazio spara
      - H: audio on/off
-   REGOLE:
-     - griglia esagonale 11 colonne x 14 righe, 4 colori, campo dal seed del giorno
-     - 3 o piu' bolle dello stesso colore vicine scoppiano; le bolle rimaste
-       staccate dal soffitto cadono
-     - fine run: tutte le bolle eliminate (vittoria), oppure le bolle arrivano
-       alla riga 12 ("bolle in basso"), oppure 300 s
-   PUNTI (max 100): (scoppiate+cadute)/totali x 60 + bonus gruppo 15
-     + pulizia 20 + tempo 5 (se completata entro meta' tetto)
    ============================================================================ */
 (function () {
 
@@ -47,13 +35,14 @@
     RIGHE_INIZIALI: 5,
     COLORI: 4,
     MARGINE_SX: 17, MARGINE_DX: 303, /* bordi del campo */
-    TOP_Y: 58,                       /* sotto la barra HUD */
+    TOP_Y: 62,                       /* sotto la fascia HUD (22 px) */
     ORIGINE_X: 160, ORIGINE_Y: 408,  /* dove nasce la bolla (mani dell'orango) */
     TIRATORE_Y: 442,                 /* centro della testa del personaggio */
     VEL_BOLLA: 430,
     TETTO_TEMPO_S: 300,
     DOPPIO_TAP_MS: 400,
     RIGA_MORTE: 12,                  /* se una bolla arriva qui: fine */
+    RIGA_AVVISO: 9,                  /* da qui in giu' la riga di pericolo pulsa */
     ANGOLO_MAX: 75 * Math.PI / 180,
     Punti: { scoppiate: 60, gruppo: 15, pulizia: 20, tempo: 5 }
   };
@@ -62,9 +51,6 @@
   var COLORI = ["#ff5a8a", "#4fc3f7", "#ffd166", "#8bd450", "#b388ff"];
 
   /* ------------------------ schemi del muro (7 + libero) ------------------ */
-  /* '#' = bolla, '.' = vuoto. Righe da 11 caratteri; sulle righe dispari
-     l'ultimo carattere non viene usato (la riga esagonale ha 10 celle).
-     Tutte le sagome toccano la riga 0, quindi nessuna bolla "galleggia". */
   var PB_FORME = [
     { nome: "libero" },
     { nome: "piramide", g: [
@@ -135,6 +121,31 @@
   }
   function _ora() {
     return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+  }
+
+  /* ------------------------- dati del campo (per giochi.js) --------------- */
+
+  /* stessi parametri di _genera, senza tela: serve a _simulaPoppedBubbles */
+  function _formaDelGiorno(seed) {
+    var rng = _mulberry32(((seed >>> 0) ^ 0xB0BB1E55) >>> 0);
+    var forma = PB_FORME[Math.floor(rng() * PB_FORME.length)];
+    var specchia = (forma.g && rng() < 0.5);
+    function nRiga(r) { return (r % 2 === 0) ? PB_CONFIG.COLONNE : PB_CONFIG.COLONNE - 1; }
+    var tot = 0;
+    if (!forma.g) {
+      for (var rr = 0; rr < PB_CONFIG.RIGHE_INIZIALI; rr++)
+        for (var cc = 0; cc < nRiga(rr); cc++)
+          if (rr === 0 || rng() < 0.82) tot++;
+    } else {
+      for (var r2 = 0; r2 < forma.g.length && r2 < PB_CONFIG.RIGHE_MAX; r2++) {
+        var riga = forma.g[r2];
+        for (var c2 = 0; c2 < nRiga(r2); c2++) {
+          var cc2 = specchia ? (nRiga(r2) - 1 - c2) : c2;
+          if (riga.charAt(cc2) === "#") tot++;
+        }
+      }
+    }
+    return { nome: forma.nome, n: Math.max(1, tot) };
   }
 
   /* ------------------------------ il gioco -------------------------------- */
@@ -308,7 +319,12 @@
       esito: "",
       particelle: [],
       etichette: [],
-      cadenti: []                 /* bolle staccate che cadono */
+      cadenti: [],                /* bolle staccate che cadono */
+      scoppiElastici: [],         /* bolle in scoppio animato (rev.D) */
+      rinculo: 0,                 /* rinculo di Ugo al lancio */
+      blinkT: 2, blink: 0,        /* battito di ciglia */
+      sfondoBolle: [],            /* bolle decorative di sfondo */
+      faseMira: 0                 /* fase della mira "marciante" */
     };
 
     _genera();
@@ -316,12 +332,24 @@
     S.bolla = _prossimoColore();
     S.prossima = _prossimoColore();
 
+    /* bolle decorative di sfondo */
+    for (var sb = 0; sb < 12; sb++) {
+      S.sfondoBolle.push({
+        x: 10 + Math.random() * (W - 20),
+        y: Math.random() * H,
+        r: 4 + Math.random() * 10,
+        v: 12 + Math.random() * 22,
+        a: 0.05 + Math.random() * 0.07
+      });
+    }
+
     /* ------------------------------ audio --------------------------------- */
 
-    function _sfx(nome) {
-      if (window.H2_AUDIO && typeof window.H2_AUDIO[nome] === "function") {
-        try { window.H2_AUDIO[nome](); } catch (e) { /* audio non critico */ }
-      }
+    function _sfx(nome, arg) {
+      if (!window.H2_AUDIO) return;
+      var f = window.H2_AUDIO[nome];
+      if (typeof f !== "function") return;
+      try { f(arg); } catch (e) { /* audio non critico */ }
     }
 
     /* --------------------------- effetti ---------------------------------- */
@@ -359,8 +387,30 @@
         var c = S.cadenti[i];
         c.vy += 900 * dt;
         c.x += c.vx * dt; c.y += c.vy * dt;
+        c.rot += (c.rotv || 0) * dt;
         if (c.y > H + 30) S.cadenti.splice(i, 1);
       }
+      /* scoppi elastici: micro-animazione scala 1 -> 1.25 -> 0 */
+      for (i = S.scoppiElastici.length - 1; i >= 0; i--) {
+        var se = S.scoppiElastici[i];
+        se.ritardo -= dt;
+        if (se.ritardo > 0) continue;
+        se.t += dt / 0.15;
+        if (se.t >= 1) { S.scoppiElastici.splice(i, 1); continue; }
+      }
+      /* bolle di sfondo salgono */
+      for (i = 0; i < S.sfondoBolle.length; i++) {
+        var b = S.sfondoBolle[i];
+        b.y -= b.v * dt;
+        if (b.y + b.r < 0) { b.y = H + b.r; b.x = 10 + Math.random() * (W - 20); }
+      }
+      /* blink di Ugo */
+      S.blinkT -= dt;
+      if (S.blinkT <= 0) { S.blink = 0.12; S.blinkT = 2.4 + Math.random() * 2.6; }
+      if (S.blink > 0) S.blink -= dt;
+      /* rinculo di Ugo */
+      if (S.rinculo > 0) S.rinculo = Math.max(0, S.rinculo - dt * 6);
+      S.faseMira -= dt;
     }
 
     /* ----------------------------- input ---------------------------------- */
@@ -387,6 +437,7 @@
       if (S.finita || S.stato !== "mira") return;
       S.stato = "volo";
       S.colpi++;
+      S.rinculo = 1;
       var v = PB_CONFIG.VEL_BOLLA;
       S.proiettile = {
         x: OX, y: OY,
@@ -396,7 +447,7 @@
       };
       S.bolla = S.prossima;
       S.prossima = _prossimoColore();
-      _sfx("salto");
+      _sfx("colpo");
     }
 
     canvas.addEventListener("pointerdown", function (e) {
@@ -487,7 +538,7 @@
       return out;
     }
 
-    /* bolle rimaste staccate dal soffitto: cadono */
+    /* bolle rimaste staccate dal soffitto: cadono (con rotazione) */
     function _staccaCadenti() {
       var visti = {};
       var coda = [];
@@ -512,6 +563,7 @@
           S.cadenti.push({
             x: _cx(r, cc2), y: _cy(r),
             vx: (Math.random() - 0.5) * 50, vy: 30 + Math.random() * 50,
+            rot: 0, rotv: (Math.random() - 0.5) * 4,
             colore: griglia[r][cc2]
           });
           griglia[r][cc2] = null;
@@ -527,16 +579,21 @@
       var col = griglia[r][c];
       var gruppo = _gruppo(r, c, col);
       if (gruppo.length >= 3) {
+        /* scoppio elastico in cascata: 40 ms di ritardo tra una bolla e l'altra */
         for (var i = 0; i < gruppo.length; i++) {
           var rr = gruppo[i][0], cc = gruppo[i][1];
-          _sparks(_cx(rr, cc), _cy(rr), 8, COLORI[col]);
+          S.scoppiElastici.push({
+            x: _cx(rr, cc), y: _cy(rr), colore: COLORI[col],
+            ritardo: i * 0.04, t: 0
+          });
           griglia[rr][cc] = null;
         }
         S.scoppiate += gruppo.length;
         if (gruppo.length > S.gruppoMassimo) S.gruppoMassimo = gruppo.length;
         _etichetta(_cx(r, c), _cy(r) - 10, "+" + gruppo.length);
         S.shake = 0.1;
-        _sfx("monetina");
+        _sfx("scoppio", gruppo.length);
+        if (gruppo.length >= 5) _sfx("catena");
         _staccaCadenti();
       }
       S.stato = "mira";
@@ -609,8 +666,8 @@
         var h = dt / passi;
         for (var s = 0; s < passi; s++) {
           p.x += p.vx * h; p.y += p.vy * h;
-          if (p.x - R <= SX) { p.x = SX + R; p.vx = Math.abs(p.vx); }
-          if (p.x + R >= DX) { p.x = DX - R; p.vx = -Math.abs(p.vx); }
+          if (p.x - R <= SX) { p.x = SX + R; p.vx = Math.abs(p.vx); _sfx("rimbalzo"); }
+          if (p.x + R >= DX) { p.x = DX - R; p.vx = -Math.abs(p.vx); _sfx("rimbalzo"); }
           if (p.y - R <= PB_CONFIG.TOP_Y) { _aggancia(p); break; }
           if (_colpisce(p)) { _aggancia(p); break; }
           if (S.finita) return;
@@ -639,6 +696,14 @@
         var sy = ((i * 57 + 13) % 1000) / 1000 * (H * 0.7);
         ctx.fillRect(sx, sy, 1.5, 1.5);
       }
+
+      /* bolle di sfondo che salgono lentamente */
+      for (var k = 0; k < S.sfondoBolle.length; k++) {
+        var b = S.sfondoBolle[k];
+        ctx.strokeStyle = "rgba(200,190,255," + b.a.toFixed(2) + ")";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
+      }
     }
 
     function _disegnaBolla(x, y, colore, r) {
@@ -662,21 +727,42 @@
       }
     }
 
+    /* scoppi elastici in cascata: scala 1 -> 1.25 -> 0 */
+    function _disegnaScoppi() {
+      for (var i = 0; i < S.scoppiElastici.length; i++) {
+        var se = S.scoppiElastici[i];
+        if (se.t <= 0) continue;
+        var sc = se.t < 0.35 ? 1 + se.t / 0.35 * 0.25
+                : 1.25 * (1 - (se.t - 0.35) / 0.65);
+        if (sc <= 0) continue;
+        ctx.globalAlpha = Math.max(0, 1 - se.t);
+        _disegnaBolla(se.x, se.y, se.colore, R * sc);
+      }
+      ctx.globalAlpha = 1;
+    }
+
     function _disegnaCadenti() {
       for (var i = 0; i < S.cadenti.length; i++) {
         var c = S.cadenti[i];
-        _disegnaBolla(c.x, c.y, COLORI[c.colore], R);
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        if (c.rot) ctx.rotate(c.rot);
+        _disegnaBolla(0, 0, COLORI[c.colore], R);
+        ctx.restore();
       }
     }
 
-    /* linea tratteggiata che mostra dove finirebbe la bolla */
+    /* linea tratteggiata che mostra dove finirebbe la bolla, con puntini
+       che scorrono verso il bersaglio (mira "marciante") */
     function _disegnaMira() {
       if (S.stato !== "mira" || S.finita) return;
       var x = OX, y = OY;
       var dx = Math.sin(S.angolo), dy = -Math.cos(S.angolo);
       ctx.fillStyle = "rgba(255,255,255,0.38)";
+      var scorr = (S.faseMira * 40) % 18;
+      var dist = 0;
       for (var i = 0; i < 160; i++) {
-        x += dx * 6; y += dy * 6;
+        x += dx * 6; y += dy * 6; dist += 6;
         if (x - R <= SX) { x = SX + R; dx = -dx; }
         if (x + R >= DX) { x = DX - R; dx = -dx; }
         if (y - R <= PB_CONFIG.TOP_Y) break;
@@ -691,12 +777,12 @@
           }
         }
         if (ferma) break;
-        if (i % 3 === 0) { ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill(); }
+        if (((dist + scorr) % 18) < 6) { ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill(); }
       }
     }
 
     function _disegnaOrango() {
-      var hx = OX, hy = PB_CONFIG.TIRATORE_Y;
+      var hx = OX, hy = PB_CONFIG.TIRATORE_Y + S.rinculo * 3;   /* rinculo: arretra di 3 px */
 
       /* spalle e petto */
       ctx.fillStyle = "#b45c1a";
@@ -725,18 +811,29 @@
       ctx.fillStyle = "#ffd9b3";
       ctx.beginPath(); ctx.ellipse(hx, hy + 4, 12, 10, 0, 0, Math.PI * 2); ctx.fill();
 
-      /* occhi: seguono la mira */
+      /* occhi: seguono la mira, con battito di ciglia */
       var ex = Math.sin(S.angolo) * 2.4, ey = -Math.cos(S.angolo) * 1.8;
       ctx.fillStyle = "#fff";
       ctx.beginPath(); ctx.arc(hx - 5, hy - 3, 3.6, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(hx + 5, hy - 3, 3.6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#1a1a22";
-      ctx.beginPath(); ctx.arc(hx - 5 + ex, hy - 3 + ey, 1.8, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(hx + 5 + ex, hy - 3 + ey, 1.8, 0, Math.PI * 2); ctx.fill();
+      if (S.blink > 0) {
+        ctx.strokeStyle = "#1a1a22"; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(hx - 8, hy - 3); ctx.lineTo(hx - 2, hy - 3);
+        ctx.moveTo(hx + 2, hy - 3); ctx.lineTo(hx + 8, hy - 3);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "#1a1a22";
+        ctx.beginPath(); ctx.arc(hx - 5 + ex, hy - 3 + ey, 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(hx + 5 + ex, hy - 3 + ey, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
 
-      /* bocca */
+      /* bocca: si apre leggermente al lancio */
       ctx.strokeStyle = "#7a3b12"; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(hx, hy + 6, 4, 0.15, Math.PI - 0.15); ctx.stroke();
+      ctx.beginPath();
+      if (S.rinculo > 0.4) ctx.arc(hx, hy + 6, 3.4, 0.15, Math.PI - 0.15);
+      else ctx.arc(hx, hy + 6, 4, 0.15, Math.PI - 0.15);
+      ctx.stroke();
 
       /* braccio alzato che regge la bolla */
       ctx.strokeStyle = "#c96a1e"; ctx.lineWidth = 8; ctx.lineCap = "round";
@@ -751,14 +848,15 @@
       if (S.stato === "volo" && S.proiettile) {
         _disegnaBolla(S.proiettile.x, S.proiettile.y, COLORI[S.proiettile.colore], R);
       } else {
-        _disegnaBolla(OX, OY, COLORI[S.bolla], R);
+        _disegnaBolla(OX, OY - S.rinculo * 2, COLORI[S.bolla], R);
       }
     }
 
     function _disegnaProssima() {
       var px = W - 46, py = 458;
+      var font = (window.CYS_HUD ? window.CYS_HUD.FONT : "'Segoe UI', sans-serif");
       ctx.fillStyle = "rgba(240,237,230,0.45)";
-      ctx.font = "9px 'Segoe UI', sans-serif";
+      ctx.font = "9px " + font;
       ctx.textAlign = "center";
       ctx.fillText("poi", px, py - 16);
       ctx.textAlign = "left";
@@ -773,7 +871,8 @@
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
       }
       ctx.globalAlpha = 1;
-      ctx.font = "bold 12px 'Segoe UI', sans-serif";
+      var font = (window.CYS_HUD ? window.CYS_HUD.FONT : "'Segoe UI', sans-serif");
+      ctx.font = "bold 12px " + font;
       ctx.textAlign = "center";
       for (var k = 0; k < S.etichette.length; k++) {
         var e = S.etichette[k];
@@ -785,26 +884,31 @@
       ctx.textAlign = "left";
     }
 
+    /* HUD unica CYS_HUD: fascia 22 px (bolle | tempo | colpi) */
     function _disegnaHUD() {
-      ctx.fillStyle = "rgba(10,10,18,0.62)";
-      ctx.fillRect(0, 0, W, 18);
-      ctx.font = "bold 11px 'Segoe UI', sans-serif";
-      ctx.fillStyle = "#f0ede6";
-      ctx.fillText("bolle " + _contaBolle(), 8, 13);
+      if (!window.CYS_HUD) return;
+      var z = CYS_HUD.fascia(ctx, W);
+      CYS_HUD.voce(ctx, z.xo, z.y, "bolle", _contaBolle());
+      CYS_HUD.centro(ctx, z.xc, z.y, CYS_HUD.tempo(PB_CONFIG.TETTO_TEMPO_S - S.tempo));
 
-      var sec = Math.max(0, Math.ceil(PB_CONFIG.TETTO_TEMPO_S - S.tempo));
-      var mm = Math.floor(sec / 60), ss = sec % 60;
-      ctx.textAlign = "center";
-      ctx.fillText(mm + ":" + (ss < 10 ? "0" : "") + ss, W / 2, 13);
+      /* colpi a destra (dove negli altri giochi ci sono le vite) */
+      ctx.save();
       ctx.textAlign = "right";
-      ctx.fillStyle = "#ffd166";
-      ctx.fillText("colpi " + S.colpi, W - 8, 13);
-      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.font = "bold 13px " + (window.CYS_HUD ? CYS_HUD.FONT : "'Segoe UI', sans-serif");
+      ctx.fillStyle = CYS_HUD.COLORI.TESTO;
+      ctx.fillText("colpi " + S.colpi, z.xd, z.y);
+      ctx.restore();
 
-      /* linea di pericolo */
-      ctx.strokeStyle = "rgba(255,90,74,0.45)";
+      /* linea di pericolo: pulsa quando le bolle si avvicinano */
+      var rigaBassa = _rigaPiuBassa();
+      var vicina = rigaBassa >= PB_CONFIG.RIGA_AVVISO;
+      var alphaLinea = vicina
+        ? 0.45 + 0.35 * Math.abs(Math.sin(S.tempo * 6))
+        : 0.45;
+      ctx.strokeStyle = "rgba(255,90,74," + alphaLinea.toFixed(2) + ")";
       ctx.setLineDash([6, 6]);
-      ctx.lineWidth = 1;
+      ctx.lineWidth = vicina ? 2 : 1;
       ctx.beginPath();
       ctx.moveTo(SX, _cy(PB_CONFIG.RIGA_MORTE) - R);
       ctx.lineTo(DX, _cy(PB_CONFIG.RIGA_MORTE) - R);
@@ -812,37 +916,32 @@
       ctx.setLineDash([]);
 
       if (S.colpi === 0 && !S.finita) {
-        ctx.fillStyle = "rgba(240,237,230,0.65)";
-        ctx.font = "11px 'Segoe UI', sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("trascina per mirare \u00b7 doppio tap su Ugo per sparare", W / 2, H - 10);
-        ctx.textAlign = "left";
+        CYS_HUD.nota(ctx, W / 2, H - 10,
+          "trascina per mirare \u00b7 doppio tap su Ugo per sparare", "center");
       }
 
       if (window.H2_AUDIO && typeof window.H2_AUDIO.eMuto === "function") {
-        ctx.textAlign = "right";
-        ctx.font = "10px 'Segoe UI', sans-serif";
-        ctx.fillStyle = "rgba(240,237,230,0.4)";
-        ctx.fillText(window.H2_AUDIO.eMuto() ? "[H] audio OFF" : "[H] audio ON", W - 8, 460);
-        ctx.textAlign = "left";
+        CYS_HUD.nota(ctx, W - 8, 460,
+          window.H2_AUDIO.eMuto() ? "[H] audio OFF" : "[H] audio ON", "right");
       }
     }
 
     function _disegnaOverlay(risolto) {
+      var font = (window.CYS_HUD ? window.CYS_HUD.FONT : "'Segoe UI', sans-serif");
       ctx.fillStyle = "rgba(10,8,20,0.76)";
       ctx.fillRect(0, 0, W, H);
       ctx.textAlign = "center";
       ctx.fillStyle = "#f0ede6";
-      ctx.font = "bold 20px 'Segoe UI', sans-serif";
+      ctx.font = "bold 20px " + font;
       var titolo = risolto ? "CAMPO PULITO!"
         : (S.esito === "tempo scaduto" ? "TEMPO SCADUTO" : "BOLLE IN BASSO");
       ctx.fillText(titolo, W / 2, 190);
-      ctx.font = "14px 'Segoe UI', sans-serif";
+      ctx.font = "14px " + font;
       ctx.fillStyle = "#ffd166";
       ctx.fillText(S.scoppiate + " + " + S.cadute + " bolle \u00b7 " + S.colpi + " colpi",
                    W / 2, 220);
       ctx.fillText(Math.round(S.tempo) + " s", W / 2, 242);
-      ctx.font = "24px 'Segoe UI', sans-serif";
+      ctx.font = "24px " + font;
       ctx.fillText(risolto ? "\uD83E\uDD73\uD83C\uDFC6" : "\uD83D\uDCA5", W / 2, 292);
       ctx.textAlign = "left";
     }
@@ -863,6 +962,7 @@
 
       _disegnaSfondo();
       _disegnaGriglia();
+      _disegnaScoppi();
       _disegnaCadenti();
       _disegnaMira();
       _disegnaOrango();
@@ -879,6 +979,12 @@
 
     _rafId = requestAnimationFrame(_frame);
   }
+
+  /* --------------------- dati del campo per le simulazioni ---------------- */
+  window.PB_infoCampo = function (seed) {
+    var f = _formaDelGiorno(seed);
+    return { schema: f.nome, nBolle: f.n };
+  };
 
   window.PB_CONFIG = PB_CONFIG;
   window.avviaPoppedBubbles = _avvia;
