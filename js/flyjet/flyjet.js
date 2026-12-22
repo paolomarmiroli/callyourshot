@@ -1,31 +1,27 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/flyjet/flyjet.js
-   M4.1 v1.3 — Fly Jet (pallone aerostatico, seed deterministico)
+   M4.1 v1.4 — Fly Jet (pallone aerostatico, seed deterministico)
    ----------------------------------------------------------------------------
-   NOVITA' v1.3:
-   - GENERATORE SEPARATO PER LE MONETE (gen.rngMonete): prima ostacoli e
-     monete consumavano lo stesso rng, quindi l'ordine delle estrazioni
-     dipendeva dal timing dei frame e lo stesso seed poteva dare percorsi
-     leggermente diversi tra una run e l'altra. Ora: stesso seed = stesso
-     percorso IDENTICO, sempre.
-   - (v1.2) pallone aerostatico, ostacoli rifatti (fulmine, fiamma, drone,
-     uccello), GRAVITA' 500.
-   ----------------------------------------------------------------------------
-   CONTRATTO:
+   NOVITA' v1.4 (M5.4):
+   - HUD unica CYS_HUD: fascia 22 px (metri | barra avanzamento | monete+avanzamento)
+     e vite come pip in basso, coerente con gli altri giochi.
+   - EFFETTI: oscillazione del pallone (pendolo legata a vy), scia del
+     bruciatore proporzionale alla spinta, anello d'oro alla raccolta moneta,
+     whoosh quando si sfiora un ostacolo, vignetta rossa + micro slow-mo
+     quando si viene colpiti, campanella ai traguardi parziali (500/1000 m),
+     monete con campo magnetico entro 30 px.
+   - SUONI (js/audio.js): colpo (urto), monetina (raccolta), scoppio (danno),
+     campanella (traguardo parziale), traguardo/morte a fine run.
+   - Esporta window.FJ_infoPercorso(seed) -> {nOstacoli, nMonete} per
+     giochi.js (simulazione amici sui dati veri del percorso del giorno).
+   Contratto (INVARIATO nella firma):
      window.avviaFlyJet(seed, fine [, contenitore])
        fine -> { risolto, punti 0-100, dettaglio,
                  extra: { distanza_m, monete, ostacoli_superati,
                           durata_s, vite_perse, causa } }
-   CONTROLLI:
-     - tieni premuto (dito/mouse) in qualsiasi punto del campo: bruciatore;
-       lasci: il pallone scende. In alternativa barra spaziatrice / frecce.
-     - H: audio on/off
-   FINE RUN: 3 vite esaurite ("incidente"), 1500 m ("traguardo"),
-     oppure 300 s ("tempo scaduto").
-   PUNTI (max 100): distanza/1500 x50 + monete x0.5 (max 20)
-     + ostacoli superati/30 x15 + traguardo 15.
-   CAMPO: deterministico dal seed del giorno (stesso percorso per tutti).
+   CONTROLLI: tieni premuto (dito/mouse) in qualsiasi punto del campo;
+     lasci: scende. Frecce/spazio da tastiera. H: audio on/off.
    ============================================================================ */
 (function () {
 
@@ -116,6 +112,7 @@
     /* ostacoli in coord. mondo: {tipo:"fulmine"|"fiamma"|"drone"|"uccello", x, y, w, h, vx} */
     var ostacoli = [];
     var monete = [];     /* {x, y} */
+    var traguardiFatti = { 500: false, 1000: false };
 
     var S = {
       tempo: 0,
@@ -129,20 +126,24 @@
       ostacoliSuperati: 0,
       invuln: 0,
       flashDanno: 0,
+      slowmo: 0,
+      inclinazione: 0,              /* pendolo del pallone (rad) */
       iniziata: false,
       finita: false,
       esito: "",
       vel: FJ_CONFIG.VEL_BASE,
       particelle: [],
-      etichette: []
+      etichette: [],
+      anelli: []                    /* anelli alla raccolta moneta */
     };
 
     /* ------------------------------ audio --------------------------------- */
 
-    function _sfx(nome) {
-      if (window.H2_AUDIO && typeof window.H2_AUDIO[nome] === "function") {
-        try { window.H2_AUDIO[nome](); } catch (e) { /* audio non critico */ }
-      }
+    function _sfx(nome, arg) {
+      if (!window.H2_AUDIO) return;
+      var f = window.H2_AUDIO[nome];
+      if (typeof f !== "function") return;
+      try { f(arg); } catch (e) { /* audio non critico */ }
     }
 
     /* --------------------------- generazione ----------------------------- */
@@ -206,9 +207,7 @@
 
     function _premi() {
       if (S.finita) return;
-      if (window.H2_AUDIO && typeof window.H2_AUDIO.avvia === "function") {
-        try { window.H2_AUDIO.avvia(); } catch (e) {}
-      }
+      if (window.H2_AUDIO && window.H2_AUDIO.avvia) { try { window.H2_AUDIO.avvia(); } catch (e) {} }
       S.spinta = true;
       S.iniziata = true;
     }
@@ -222,7 +221,7 @@
         e.preventDefault();
         _premi();
       }
-      if (e.code === "KeyH" && window.H2_AUDIO && typeof window.H2_AUDIO.toggleMute === "function") {
+      if (e.code === "KeyH" && window.H2_AUDIO && window.H2_AUDIO.toggleMute) {
         window.H2_AUDIO.toggleMute();
       }
     });
@@ -245,7 +244,7 @@
         });
       }
     }
-    /* braci del bruciatore (partono sotto il fuso, ricadono e restano indietro) */
+    /* braci del bruciatore */
     function _fiamma() {
       S.particelle.push({
         x: PX + (Math.random() - 0.5) * 8, y: S.y + 4,
@@ -254,6 +253,9 @@
         r: 1.6 + Math.random() * 2,
         colore: Math.random() < 0.5 ? "#ffb347" : "#ff7043"
       });
+    }
+    function _anello(x, y, colore) {
+      S.anelli.push({ x: x, y: y, r: 6, vita: 0.22, colore: colore || "#ffd166" });
     }
     function _etichetta(x, y, testo) {
       S.etichette.push({ x: x, y: y, testo: testo, vita: 0.7 });
@@ -272,6 +274,11 @@
         e.vita -= dt; e.y -= 24 * dt; e.x -= scorr;
         if (e.vita <= 0) S.etichette.splice(j, 1);
       }
+      for (var k = S.anelli.length - 1; k >= 0; k--) {
+        var a = S.anelli[k];
+        a.vita -= dt; a.r += 90 * dt; a.x -= scorr;
+        if (a.vita <= 0) S.anelli.splice(k, 1);
+      }
     }
 
     /* ----------------------------- regole --------------------------------- */
@@ -282,7 +289,8 @@
       S.vitePerse++;
       S.invuln = FJ_CONFIG.INVULNERABILE_S;
       S.flashDanno = 0.25;
-      _sfx("morte");
+      S.slowmo = 0.10;
+      _sfx("scoppio", 2);
       _sparks(PX, S.y, 18, "#ff5a4a");
       /* libera la zona davanti al pallone per dare un attimo di respiro */
       for (var i = ostacoli.length - 1; i >= 0; i--) {
@@ -314,10 +322,8 @@
         : Math.round(dm) + " m, " + S.monetePrese + " monete, " + causa;
 
       _sfx(risolto ? "traguardo" : "morte");
-      if (window.H2_AUDIO && typeof window.H2_AUDIO.ferma === "function") {
-        setTimeout(function () {
-          try { window.H2_AUDIO.ferma(); } catch (e) {}
-        }, 2500);
+      if (window.H2_AUDIO && window.H2_AUDIO.ferma) {
+        setTimeout(function () { try { window.H2_AUDIO.ferma(); } catch (e) {} }, 2500);
       }
 
       fine({
@@ -350,6 +356,7 @@
       S.tempo += dt;
       if (S.invuln > 0) S.invuln -= dt;
       if (S.flashDanno > 0) S.flashDanno -= dt;
+      if (S.slowmo > 0) S.slowmo -= dt;
 
       /* scorrimento e difficolta' */
       var diff = Math.min(1, (S.distanzaPx / FJ_CONFIG.PX_PER_M) / FJ_CONFIG.DISTANZA_TRAGUARDO_M);
@@ -361,6 +368,10 @@
       if (S.spinta) S.vy -= FJ_CONFIG.SPINTA * dt;
       S.vy = _clamp(S.vy, -FJ_CONFIG.VY_MAX, FJ_CONFIG.VY_MAX);
       S.y += S.vy * dt;
+
+      /* pendolo: il pallone si inclina seguendo la velocita' verticale */
+      var inclTarget = _clamp(S.vy / FJ_CONFIG.VY_MAX, -1, 1) * 0.16;
+      S.inclinazione += (inclTarget - S.inclinazione) * Math.min(1, dt * 8);
 
       if (S.y < TETTO_Y) { S.y = TETTO_Y; if (S.vy < 0) S.vy = 0; }
       if (S.spinta && S.particelle.length < 260) _fiamma();
@@ -376,6 +387,11 @@
           S.vy = 0;
         }
       }
+
+      /* traguardi parziali: campanella e banner */
+      var dmOra = S.distanzaPx / FJ_CONFIG.PX_PER_M;
+      if (!traguardiFatti[500] && dmOra >= 500) { traguardiFatti[500] = true; _sfx("campanella"); _etichetta(PX + 20, S.y - 30, "500 m"); }
+      if (!traguardiFatti[1000] && dmOra >= 1000) { traguardiFatti[1000] = true; _sfx("campanella"); _etichetta(PX + 20, S.y - 30, "1000 m"); }
 
       /* generazione */
       var cam = S.distanzaPx;
@@ -394,6 +410,17 @@
           S.ostacoliSuperati++;
         }
 
+        /* whoosh quasi-schivata */
+        if (!o.sfiorato && sx > PX - 40 && sx < PX + 40 && S.invuln <= 0) {
+          var ddxS = PX - _clamp(PX, sx, sx + o.w);
+          var ddyS = S.y - _clamp(S.y, o.y, o.y + o.h);
+          if (ddxS * ddxS + ddyS * ddyS < 26 * 26) {
+            o.sfiorato = true;
+            _sfx("rimbalzo");
+            _sparks(PX + 12, S.y, 4, "#ffffff");
+          }
+        }
+
         if (S.invuln <= 0) {
           var cx = _clamp(PX, sx, sx + o.w);
           var cy = _clamp(S.y, o.y, o.y + o.h);
@@ -405,17 +432,27 @@
         }
       }
 
-      /* monete */
+      /* monete con campo magnetico (attrazione entro 30 px) */
       for (var k = monete.length - 1; k >= 0; k--) {
         var c = monete[k];
         var scx = c.x - cam;
         if (scx < -30) { monete.splice(k, 1); continue; }
         var mdx = scx - PX, mdy = c.y - S.y;
-        if (mdx * mdx + mdy * mdy < 22 * 22) {
+        var dist2 = mdx * mdx + mdy * mdy;
+        if (dist2 < 30 * 30 && dist2 > 1) {
+          var dist = Math.sqrt(dist2);
+          var tira = (30 - dist) / 30 * 90 * dt;
+          c.x -= (mdx / dist) * tira;
+          c.y -= (mdy / dist) * tira;
+          mdx = c.x - cam - PX; mdy = c.y - S.y;
+          dist2 = mdx * mdx + mdy * mdy;
+        }
+        if (dist2 < 22 * 22) {
           monete.splice(k, 1);
           S.monetePrese++;
           _sfx("monetina");
           _sparks(scx, c.y, 6, "#ffd166");
+          _anello(scx, c.y, "#ffd166");
           _etichetta(scx, c.y - 8, "+1");
         }
       }
@@ -616,10 +653,15 @@
       }
     }
 
-    /* Il pallone aerostatico: S.y e' il centro del pallone (per la collisione) */
+    /* Il pallone aerostatico, con pendolo: S.y e' il centro per la collisione */
     function _disegnaPilota() {
       var x = PX, y = S.y;
       if (S.invuln > 0 && Math.floor(_ora() / 90) % 2 === 0) return;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(S.inclinazione);
+      ctx.translate(-x, -y);
 
       /* corde */
       ctx.strokeStyle = "rgba(240,237,230,0.55)";
@@ -653,10 +695,11 @@
 
       /* bruciatore acceso mentre si sale */
       if (S.spinta) {
+        var f = 1 + Math.abs(Math.sin(_ora() / 40)) * 0.6;
         ctx.fillStyle = "#ffb347";
         ctx.beginPath();
         ctx.moveTo(x - 3, y + 2);
-        ctx.lineTo(x, y - 4 - Math.abs(Math.sin(_ora() / 40)) * 2);
+        ctx.lineTo(x, y - 4 - (f - 1) * 4);
         ctx.lineTo(x + 3, y + 2);
         ctx.closePath();
         ctx.fill();
@@ -689,9 +732,20 @@
       ctx.arc(x - 1.8, y + 11, 0.9, 0, Math.PI * 2);
       ctx.arc(x + 1.8, y + 11, 0.9, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.restore();
     }
 
     function _disegnaEffetti() {
+      /* anelli */
+      for (var a = 0; a < S.anelli.length; a++) {
+        var an = S.anelli[a];
+        ctx.globalAlpha = Math.max(0, Math.min(1, an.vita / 0.22));
+        ctx.strokeStyle = an.colore;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(an.x, an.y, an.r, 0, Math.PI * 2); ctx.stroke();
+      }
+      /* particelle */
       for (var i = 0; i < S.particelle.length; i++) {
         var p = S.particelle[i];
         ctx.globalAlpha = Math.max(0, Math.min(1, p.vita * 3));
@@ -699,7 +753,8 @@
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
       }
       ctx.globalAlpha = 1;
-      ctx.font = "bold 11px 'Segoe UI', sans-serif";
+      var font = (window.CYS_HUD ? window.CYS_HUD.FONT : "'Segoe UI', sans-serif");
+      ctx.font = "bold 11px " + font;
       ctx.textAlign = "center";
       for (var k = 0; k < S.etichette.length; k++) {
         var e = S.etichette[k];
@@ -711,70 +766,71 @@
       ctx.textAlign = "left";
     }
 
+    /* HUD unica CYS_HUD: fascia 22 px (metri | avanzamento | monete) + vite */
     function _disegnaHUD() {
-      ctx.fillStyle = "rgba(10,10,18,0.62)";
-      ctx.fillRect(0, 0, W, 18);
-      ctx.font = "bold 11px 'Segoe UI', sans-serif";
-      ctx.fillStyle = "#f0ede6";
+      if (!window.CYS_HUD) return;
+      var z = CYS_HUD.fascia(ctx, W);
       var dm = Math.floor(S.distanzaPx / FJ_CONFIG.PX_PER_M);
-      ctx.fillText(dm + " m", 8, 13);
+      CYS_HUD.voce(ctx, z.xo, z.y, "metri", dm);
 
-      /* barra di avanzamento verso il traguardo */
+      /* barra di avanzamento al centro, sotto la scritta del tempo */
       var prog = _clamp(dm / FJ_CONFIG.DISTANZA_TRAGUARDO_M, 0, 1);
+      var bw = 96, bx = z.xc - bw / 2, by = z.h - 5;
       ctx.fillStyle = "rgba(255,255,255,0.12)";
-      ctx.fillRect(64, 6, 104, 6);
+      ctx.fillRect(bx, by, bw, 4);
       ctx.fillStyle = "#7c5cff";
-      ctx.fillRect(64, 6, 104 * prog, 6);
+      ctx.fillRect(bx, by, bw * prog, 4);
       ctx.fillStyle = "#ffd166";
-      ctx.fillRect(64 + 104 - 2, 5, 2, 8);
+      ctx.fillRect(bx + bw - 2, by - 1, 2, 6);
 
+      /* monete a destra (davanti ai pip vita, che stanno subito a sinistra) */
+      CYS_HUD.vite(ctx, z.xd, z.y, S.vite, FJ_CONFIG.VITE_INIZIALI, "#ff4b3e");
+      var font = (window.CYS_HUD ? window.CYS_HUD.FONT : "'Segoe UI', sans-serif");
+      ctx.save();
       ctx.textAlign = "right";
-      ctx.fillStyle = "#ffd166";
-      ctx.fillText("\u25CF " + S.monetePrese, W - 8, 13);
-      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.font = "bold 12px " + font;
+      ctx.fillStyle = CYS_HUD.COLORI.TENUE;
+      ctx.fillText("\u25CF " + S.monetePrese, z.xd - 4 * 11 - 8, z.y);
+      ctx.restore();
 
-      /* vite in basso */
-      for (var i = 0; i < S.vite; i++) {
-        ctx.fillStyle = "#ff5a4a";
-        ctx.beginPath(); ctx.arc(12 + i * 14, H - 10, 4, 0, Math.PI * 2); ctx.fill();
-      }
+      /* audio in basso a destra */
       if (window.H2_AUDIO && typeof window.H2_AUDIO.eMuto === "function") {
-        ctx.textAlign = "right";
-        ctx.font = "10px 'Segoe UI', sans-serif";
-        ctx.fillStyle = "rgba(240,237,230,0.4)";
-        ctx.fillText(window.H2_AUDIO.eMuto() ? "[H] audio OFF" : "[H] audio ON", W - 8, H - 6);
-        ctx.textAlign = "left";
+        CYS_HUD.nota(ctx, W - 8, H - 6,
+          window.H2_AUDIO.eMuto() ? "[H] audio OFF" : "[H] audio ON", "right");
       }
     }
 
     function _disegnaAvvio() {
       if (S.iniziata || S.finita) return;
+      var font = (window.CYS_HUD ? window.CYS_HUD.FONT : "'Segoe UI', sans-serif");
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(240,237,230,0.92)";
-      ctx.font = "bold 13px 'Segoe UI', sans-serif";
+      ctx.font = "bold 13px " + font;
       ctx.fillText("tieni premuto per salire", W / 2, H * 0.62);
-      ctx.font = "11px 'Segoe UI', sans-serif";
+      ctx.font = "11px " + font;
       ctx.fillStyle = "rgba(240,237,230,0.55)";
       ctx.fillText("lascia per scendere \u00b7 evita fulmini e fiamme", W / 2, H * 0.62 + 18);
       ctx.textAlign = "left";
     }
 
     function _disegnaOverlay(risolto) {
+      var font = (window.CYS_HUD ? window.CYS_HUD.FONT : "'Segoe UI', sans-serif");
       ctx.fillStyle = "rgba(10,8,20,0.76)";
       ctx.fillRect(0, 0, W, H);
       ctx.textAlign = "center";
       ctx.fillStyle = "#f0ede6";
-      ctx.font = "bold 20px 'Segoe UI', sans-serif";
+      ctx.font = "bold 20px " + font;
       var titolo = risolto ? "TRAGUARDO!"
         : (S.esito === "tempo" ? "TEMPO SCADUTO" : "INCIDENTE!");
       ctx.fillText(titolo, W / 2, 190);
-      ctx.font = "14px 'Segoe UI', sans-serif";
+      ctx.font = "14px " + font;
       ctx.fillStyle = "#ffd166";
       ctx.fillText(Math.round(S.distanzaPx / FJ_CONFIG.PX_PER_M) + " m \u00b7 " +
                    S.monetePrese + " monete \u00b7 " + S.ostacoliSuperati + " ostacoli",
                    W / 2, 220);
       ctx.fillText(Math.round(S.tempo) + " s", W / 2, 242);
-      ctx.font = "24px 'Segoe UI', sans-serif";
+      ctx.font = "24px " + font;
       ctx.fillText(risolto ? "\uD83E\uDD73\uD83C\uDFC6" : "\uD83D\uDCA5", W / 2, 292);
       ctx.textAlign = "left";
     }
@@ -786,6 +842,9 @@
       if (!_ultimo) _ultimo = ts;
       var dt = Math.min(0.033, (ts - _ultimo) / 1000);
       _ultimo = ts;
+
+      /* micro slow-mo sul colpo */
+      if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.55; }
 
       _update(dt);
 
@@ -809,6 +868,40 @@
 
     _rafId = requestAnimationFrame(_frame);
   }
+
+  /* --------------------- dati del percorso per le simulazioni -------------- */
+  /* giochi.js la usa per la simulazione amici sui dati veri del percorso. */
+  window.FJ_infoPercorso = function (seed) {
+    var s = (seed >>> 0);
+    var rng = _mulberry32(((s) ^ 0xF1E7A2) >>> 0);
+    var rngM = _mulberry32(((s) ^ 0x30FFEE) >>> 0);
+    var pxPorM = FJ_CONFIG.PX_PER_M;
+    var limite = FJ_CONFIG.DISTANZA_TRAGUARDO_M * pxPorM + 400;
+    var prossimoX = FJ_CONFIG.PRIMI_METRI_GENTILI * pxPorM + 320;
+    var nOst = 0;
+    while (prossimoX < limite) {
+      var dm = prossimoX / pxPorM;
+      var diff = Math.min(1, dm / FJ_CONFIG.DISTANZA_TRAGUARDO_M);
+      var r = rng();
+      if (r < 0.34) rng();
+      else if (r < 0.68) rng();
+      else if (r < 0.90) { rng(); rng(); }
+      else rng();
+      rng();                       /* gap extra */
+      nOst++;
+      prossimoX += 320 - diff * 60 + rng() * 140;
+    }
+    var moneteX = 260, nMon = 0;
+    while (moneteX < limite) {
+      if (rngM() < 0.78) {
+        var n = 3 + Math.floor(rngM() * 4);
+        rngM(); rngM(); rngM();  /* baseY, arco, arco extra */
+        nMon += n;
+      }
+      moneteX += 170 + rngM() * 150;
+    }
+    return { nOstacoli: Math.max(1, nOst), nMonete: Math.max(1, nMon) };
+  };
 
   window.FJ_CONFIG = FJ_CONFIG;
   window.avviaFlyJet = _avvia;
