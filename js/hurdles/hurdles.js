@@ -1,18 +1,14 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/hurdles/hurdles.js
-   M2.2 rev.D: fossati e crepe + palette "arcade adulto"
+   M2.2 rev.E: HUD unico (CYS_HUD) + anello alla raccolta moneta
    ----------------------------------------------------------------------------
-   NOVITA' REV.D (14/12, richiesta owner):
-   - FOSSATO (prato) e CREPA (deserto): buche da saltare, larghezza crescente
-     col progredire della run (5-13 m; oltre ~11 m serve il salto tenuto).
-     Le monetine spesso fanno da arco sopra il fossato: l'avidita' si paga.
-   - DOSSETTO (prato) e DUNA (deserto): rilievi larghi e bassi che si salgono
-     e si scendono in automatico: variano la silhouette senza cambiare gesto.
-   - PALETTE "ARCADE ADULTO": colori terrosi desaturati (oliva, ocra, acciaio),
-     alberi scuri senza mele, prato con ciuffi d'erba senza fiori rosa,
-     sole pallido, foschia sulle colline. Otto perde blush e sorrisone.
-   - RESPINTO per ora: salite/discese vere (terreno ondulato) — backlog post-22.
+   NOVITA' rev.E (M5.4):
+   - HUD disegnata col modulo unico CYS_HUD: fascia 22 px (metri | monetine),
+     niente più testi a mano in alto a sinistra; indicatore audio in basso.
+   - anello d'oro alla raccolta della monetina (feedback visivo in più).
+   Tutto il resto (fossati, crepe, palette arcade, tracciato 2600 m) è
+   invariato rispetto alla rev.D.
    ----------------------------------------------------------------------------
    Contratto (INVARIATO nella firma):
      window.avviaHurdles(seed, fine [, contenitore])
@@ -63,15 +59,6 @@
     return H2_CONFIG.VEL_BASE_MS * (1 + (H2_CONFIG.RAMPA_MAX - 1) * p);
   }
 
-  /* ---------------------------------------------------------------------------
-     GENERAZIONE TRACCIATO — zone con identita' propria
-     PRATO  (0-1200):  uccelloBasso, uccelloAlto, albero(+doppio/triplo),
-                        fossato (buca), dossetto (rilievo basso)
-     DESERTO (>1200):  cactus(+doppio/triplo), sasso, avvoltoio, spirale,
-                        crepa (buca), duna (rilievo basso)
-     Le buche crescono col progredire: larghezza 5-7 m all'inizio,
-     fino a ~12-13 m oltre meta' run (serve salto tenuto).
-     --------------------------------------------------------------------------- */
   function _generaTracciato(seed) {
     var rng = _mulberry32(seed >>> 0);
     var t = [];
@@ -79,7 +66,7 @@
     var confine = H2_CONFIG.ZONA_DESERTO_M - H2_CONFIG.FADE_M;
     while (metro < H2_CONFIG.TRAGUARDO_M - 18) {
       var p = rng(), tipo;
-      var prog = metro / H2_CONFIG.TRAGUARDO_M;   /* 0 -> 1 */
+      var prog = metro / H2_CONFIG.TRAGUARDO_M;
       if (metro < confine) {
         if      (p < 0.20) tipo = "uccelloBasso";
         else if (p < 0.38) tipo = "uccelloAlto";
@@ -99,7 +86,6 @@
       }
       var largo = 0;
       if (tipo === "fossato" || tipo === "crepa") {
-        /* 5-7 m nel primo terzo; 12-13 m nell'ultimo */
         largo = Math.round(_lerp(5, 12.5, prog * prog) + rng() * 1.5);
       }
       t.push({ metro: metro, tipo: tipo, largo: largo });
@@ -110,35 +96,26 @@
     return t;
   }
 
-  /* ---------------------------------------------------------------------------
-     GENERAZIONE MONETE — deterministica dallo stesso seed.
-     ARCO SOPRA LE BUCHE: quando c'e' un fossato/crepa, un gruppo di 3-5
-     monetine disegna il profilo del salto perfetto sopra la buca (l'avidita'
-     del giocatore determina la scelta: raccogliere = saltare bene).
-     Altrimenti gruppi normali in corsa / salto secco / salto tenuto.
-     --------------------------------------------------------------------------- */
   function _generaMonete(seed, tracciato) {
     var rng = _mulberry32(((seed >>> 0) ^ 0xBADA55) >>> 0);
     var monete = [];
     var metro = 60;
     var confine = H2_CONFIG.ZONA_DESERTO_M - H2_CONFIG.FADE_M;
 
-    /* prima di tutto: archi sopra ogni buca */
     for (var bi = 0; bi < tracciato.length; bi++) {
       var o = tracciato[bi];
       if (o.tipo !== "fossato" && o.tipo !== "crepa") continue;
-      if (rng() < 0.30) continue;             /* 30% delle buche senza monete */
-      var n = 3 + Math.floor(rng() * 3);      /* 3-5 monetine */
+      if (rng() < 0.30) continue;
+      var n = 3 + Math.floor(rng() * 3);
       var centro = o.metro + o.largo / 2;
       for (var k = 0; k < n; k++) {
-        var tt = (n === 1) ? 0.5 : k / (n - 1);          /* 0..1 lungo la buca */
-        var y = 150 - Math.sin(tt * Math.PI) * 45;       /* arco: 105-150 px */
+        var tt = (n === 1) ? 0.5 : k / (n - 1);
+        var y = 150 - Math.sin(tt * Math.PI) * 45;
         monete.push({ metro: Math.round(centro + (tt - 0.5) * o.largo),
                       y: Math.round(y), presa: false, arco: true });
       }
     }
 
-    /* poi gruppi liberi negli spazi tra gli ostacoli */
     while (metro < H2_CONFIG.TRAGUARDO_M - 30) {
       if (rng() < 0.55) {
         var n2 = 1 + Math.floor(rng() * 4);
@@ -157,16 +134,14 @@
       }
     }
 
-    /* riordina per metro (gli archi sono nati fuori sequenza) */
     monete.sort(function (a, b) { return a.metro - b.metro; });
 
-    /* mai una moneta bassa dentro la faccia di un ostacolo verticale */
     for (var i = 0; i < monete.length; i++) {
       var m = monete[i];
       if (m.arco) continue;
       for (var j = 0; j < tracciato.length; j++) {
         var oj = tracciato[j];
-        if (oj.largo > 0) continue;             /* buche: gestite gia' bene */
+        if (oj.largo > 0) continue;
         if (Math.abs(oj.metro - m.metro) < 4 && m.y < 70) {
           m.y = 90;
           break;
@@ -176,11 +151,6 @@
     return monete;
   }
 
-  /* ---------------------------------------------------------------------------
-     POSIZIONE E HITBOX — UNA SOLA FONTE DI VERITA' (_h2X per disegno E
-     collisioni). Le BUche non usano _h2Box: si valuta se i piedi di Otto
-     sono dentro l'intervallo della buca MENTRE e' a terra.
-     --------------------------------------------------------------------------- */
   function _h2X(o, S) {
     var x = H2_CONFIG.OTTO_X + (o.metro - S.metro) * H2_CONFIG.PXm;
     if (o.tipo === "sasso") {
@@ -202,7 +172,7 @@
     spirale:      { w: 26, h: 82 },
     uccelloBasso: { w: 26, h: 22 },
     uccelloAlto:  { w: 26, h: 22 },
-    dossetto:     { w: 70, h: 22 },   /* metro = centro del dosso */
+    dossetto:     { w: 70, h: 22 },
     duna:         { w: 90, h: 30 }
   };
   var _ALTAZZA_VOLANTI = {
@@ -219,7 +189,7 @@
     if (o.tipo in _ALTAZZA_VOLANTI) {
       y = T - _ALTAZZA_VOLANTI[o.tipo] - d.h / 2;
     } else if (o.tipo === "dossetto" || o.tipo === "duna") {
-      y = T - d.h;                            /* non letale, vedi _update */
+      y = T - d.h;
       return { x: x, y: y, w: d.w, h: d.h, morbido: true };
     } else {
       y = T - d.h;
@@ -239,17 +209,14 @@
     var vento = Math.sin(S.tempo * 2 + o.metro) * 2;
     for (var k = 0; k < n; k++) {
       var bx = x + k * 18;
-      /* tronco scuro */
       ctx.fillStyle = "#5c4433";
       ctx.fillRect(bx + 7, T - 28, 7, 28);
-      /* chioma: verde oliva scuro, sagoma a nuvola */
       ctx.fillStyle = "#4a5d3a";
       ctx.beginPath();
       ctx.arc(bx + 10, T - 38 + vento, 13, 0, Math.PI * 2);
       ctx.arc(bx + 3,  T - 44 + vento, 9,  0, Math.PI * 2);
       ctx.arc(bx + 17, T - 44 + vento, 9,  0, Math.PI * 2);
       ctx.fill();
-      /* luce fredda su un lato (ombreggiatura discreta) */
       ctx.fillStyle = "rgba(122,143,92,0.55)";
       ctx.beginPath(); ctx.arc(bx + 14, T - 42 + vento, 7, 0, Math.PI * 2); ctx.fill();
     }
@@ -265,7 +232,6 @@
       ctx.fillRect(bx + 6, T - 46, 7, 46);
       ctx.fillRect(bx, T - 32, 6, 4); ctx.fillRect(bx, T - 38, 4, 12);
       ctx.fillRect(bx + 13, T - 40, 6, 4); ctx.fillRect(bx + 15, T - 46, 4, 12);
-      /* spine segnate appena */
       ctx.strokeStyle = "rgba(50,66,40,0.8)"; ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(bx + 9, T - 40); ctx.lineTo(bx + 10, T - 36);
@@ -292,7 +258,7 @@
     var T = H2_CONFIG.TERRENO_Y;
     var alto = (o.tipo === "uccelloAlto");
     var cy = alto ? T - 107 : T - 35;
-    var colore = alto ? "#8a5a44" : "#5a6b8a";   /* sagoma bruna / bluastra */
+    var colore = alto ? "#8a5a44" : "#5a6b8a";
     ctx.fillStyle = colore;
     ctx.beginPath(); ctx.ellipse(x + 13, cy, 13, 9, 0, 0, Math.PI * 2); ctx.fill();
     var battito = Math.sin(S.tempo * 14 + o.metro) * 7;
@@ -306,7 +272,6 @@
     ctx.moveTo(x + 10, cy + 8); ctx.lineTo(x + 10, cy + 11);
     ctx.moveTo(x + 16, cy + 8); ctx.lineTo(x + 16, cy + 11);
     ctx.stroke();
-    /* occhio secco, niente bianco enorme */
     ctx.fillStyle = "#e8e4d8";
     ctx.beginPath(); ctx.arc(x + 21, cy - 3, 2.6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#222";
@@ -367,31 +332,26 @@
     ctx.restore();
   }
 
-  /* BUCA: fossato (prato) o crepa (deserto) — buco scuro con bordo netto */
   function _disegnaBuca(ctx, o, S, tDeserto) {
     var T = H2_CONFIG.TERRENO_Y;
     var wpx = o.largo * H2_CONFIG.PXm;
-    var x1 = _h2X(o, S);                       /* bordo sinistro */
+    var x1 = _h2X(o, S);
     if (x1 > H2_CONFIG.LARGHEZZA + 40 || x1 + wpx < -40) return;
     var bordo   = tDeserto ? "#a8845c" : "#77955c";
     var fondo   = tDeserto ? "#3f3428" : "#2c3a24";
     ctx.fillStyle = fondo;
     ctx.fillRect(x1, T, wpx, H2_CONFIG.ALTEZZA - T);
-    /* labbro del bordo in leggero rilievo */
     ctx.fillStyle = bordo;
     ctx.fillRect(x1, T, 3, H2_CONFIG.ALTEZZA - T);
     ctx.fillRect(x1 + wpx - 3, T, 3, H2_CONFIG.ALTEZZA - T);
-    /* qualche cenno di profondita' dentro */
     ctx.fillStyle = "rgba(0,0,0,0.25)";
     ctx.fillRect(x1 + 4, T + 6, Math.max(0, wpx - 8), 4);
-    /* detriti sul bordo */
     ctx.fillStyle = tDeserto ? "#8d6e4e" : "#5a7a46";
     for (var k = 0; k < 3; k++) {
       ctx.fillRect(x1 + 5 + k * 5, T - 2, 2, 2);
     }
   }
 
-  /* DOSSETTO/DUNA: rilievo largo e basso, si percorre in automatico */
   function _disegnaDosso(ctx, o, S, tDeserto) {
     var T = H2_CONFIG.TERRENO_Y;
     var d = _DIM[o.tipo === "duna" ? "duna" : "dossetto"];
@@ -403,7 +363,6 @@
     ctx.moveTo(cx - wpx / 2, T);
     ctx.quadraticCurveTo(cx, T - d.h * 2, cx + wpx / 2, T);
     ctx.closePath(); ctx.fill();
-    /* linea di luce sulla cresta */
     ctx.strokeStyle = tDeserto ? "rgba(216,187,143,0.6)" : "rgba(122,143,92,0.6)";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -446,20 +405,27 @@
       salti: 0, ostacoli_superati: 0, monetine: 0, iDa: 0, iMoneta: 0,
       causa: "", finita: false,
       bannerMs: 0, desertoAnnunciato: false,
-      yTerreno: H2_CONFIG.TERRENO_Y,      /* quota del suolo (dosso/duna) */
+      yTerreno: H2_CONFIG.TERRENO_Y,
       squash: 1,
       blinkTimer: 2 + Math.random() * 3, blink: 0,
       polvere: [], polvereTimer: 0,
       scintille: [],
+      anelli: [],                                /* rev.E */
       confetti: [],
       stormo: null, stormoTimer: 4,
-      _ticTac: false                      /* tic-tac audio negli ultimi 400 m */
+      _ticTac: false
     };
 
     var OTTO_W = 34, OTTO_H = 58;
 
+    function _sfx(nome, arg) {
+      if (!window.H2_AUDIO) return;
+      var f = window.H2_AUDIO[nome];
+      if (typeof f !== "function") return;
+      try { f(arg); } catch (e) { /* audio non critico */ }
+    }
+
     function _quotaTerreno() {
-      /* quota del suolo in funzione dei metri: dosso/duna alzano Otto */
       var T = H2_CONFIG.TERRENO_Y;
       for (var i = S.iDa; i < tracciato.length; i++) {
         var o = tracciato[i];
@@ -468,7 +434,7 @@
         if (x > H2_CONFIG.LARGHEZZA) break;
         var d = _DIM[o.tipo === "duna" ? "duna" : "dossetto"];
         var xOtto = H2_CONFIG.OTTO_X + 17;
-        var rel = (xOtto - (x - d.w / 2)) / d.w;   /* 0..1 dentro il dosso */
+        var rel = (xOtto - (x - d.w / 2)) / d.w;
         if (rel >= 0 && rel <= 1) {
           return T - Math.sin(rel * Math.PI) * d.h * 1.35;
         }
@@ -484,7 +450,7 @@
     /* ---------------- input: UN SOLO GESTO (tap = salto) ---------------- */
     function _premi(e) {
       if (e && e.preventDefault) e.preventDefault();
-      if (window.H2_AUDIO) H2_AUDIO.avvia();   /* parte al primo tap */
+      if (window.H2_AUDIO && window.H2_AUDIO.avvia) { try { window.H2_AUDIO.avvia(); } catch (err) {} }
       if (S.finita) return;
       S.premuto = true;
       if (!S.inAria) {
@@ -492,7 +458,7 @@
         S.vy = -H2_CONFIG.SALTO_V0;
         S.salti++;
         S.squash = 0.78;
-        if (window.H2_AUDIO) H2_AUDIO.salto();
+        _sfx("salto");
       }
     }
     function _rilascia() {
@@ -502,7 +468,7 @@
     canvas.addEventListener("pointerdown", _premi);
     window.addEventListener("pointerup", _rilascia);
     window.addEventListener("keydown", function (e) {
-      if (e.code === "KeyH" && window.H2_AUDIO) { H2_AUDIO.toggleMute(); return; }
+      if (e.code === "KeyH" && window.H2_AUDIO && window.H2_AUDIO.toggleMute) { window.H2_AUDIO.toggleMute(); return; }
       if (e.code === "Space" || e.code === "ArrowUp") { if (!e.repeat) _premi(e); }
     });
     window.addEventListener("keyup", function (e) {
@@ -568,9 +534,11 @@
     function _chiudi(risolto) {
       if (S.finita) return;
       S.finita = true;
-      if (risolto) { _spawnConfetti(); if (window.H2_AUDIO) H2_AUDIO.traguardo(); }
-      else if (window.H2_AUDIO) H2_AUDIO.morte();
-      if (window.H2_AUDIO) setTimeout(H2_AUDIO.ferma, 2500);
+      if (risolto) { _spawnConfetti(); _sfx("traguardo"); }
+      else _sfx("morte");
+      if (window.H2_AUDIO && window.H2_AUDIO.ferma) {
+        setTimeout(function () { try { window.H2_AUDIO.ferma(); } catch (e) {} }, 2500);
+      }
       var distanza = Math.round(S.metro);
       var punti = Math.min(50, Math.round(distanza / H2_CONFIG.TRAGUARDO_M * 50)) +
                   Math.min(30, S.ostacoli_superati * 2) +
@@ -599,16 +567,13 @@
       S.tempo += dt;
       S.metro += _velocitaMS(S.metro) * dt;
 
-      /* quota del suolo (dosso/duna) */
       S.yTerreno = _quotaTerreno();
 
-      /* fisica del salto (relativa alla quota del suolo) */
       if (S.inAria) {
         var g = (S.premuto && S.vy < 0) ? H2_CONFIG.GRAVITA_HOLD : H2_CONFIG.GRAVITA;
         S.vy += g * dt;
         S.ySalto += -S.vy * dt;
         if (S.ySalto <= 0) {
-          /* atterraggio: se e' dentro una buca, e' caduto */
           var inBuca = _dentroBuca();
           if (inBuca) {
             S.causa = CAUSE[inBuca.tipo];
@@ -619,10 +584,9 @@
           S.ySalto = 0; S.vy = 0; S.inAria = false;
           S.squash = 1.25;
           _spawnPolvere(6, H2_CONFIG.OTTO_X + 10, S.yTerreno);
-          if (window.H2_AUDIO) H2_AUDIO.atterraggio();
+          _sfx("atterraggio");
         }
       } else {
-        /* a terra: se il suolo manca (buca), cade */
         var buca = _dentroBuca();
         if (buca) {
           S.causa = CAUSE[buca.tipo];
@@ -632,7 +596,6 @@
       }
       S.squash += (1 - S.squash) * Math.min(1, dt * 10);
 
-      /* polvere di corsa */
       if (!S.inAria) {
         S.polvereTimer -= dt;
         if (S.polvereTimer <= 0) {
@@ -640,7 +603,6 @@
           _spawnPolvere(1, H2_CONFIG.OTTO_X + 2, S.yTerreno);
         }
       }
-      /* particelle: vita */
       var i;
       for (i = S.polvere.length - 1; i >= 0; i--) {
         var p = S.polvere[i];
@@ -652,18 +614,21 @@
         sp.vita -= dt; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vy += 300 * dt;
         if (sp.vita <= 0) S.scintille.splice(i, 1);
       }
+      for (i = S.anelli.length - 1; i >= 0; i--) {
+        var an = S.anelli[i];
+        an.vita -= dt; an.r += 70 * dt; an.x -= S.metro * 0 + _velocitaMS(S.metro) * H2_CONFIG.PXm * dt * 0;
+        if (an.vita <= 0) S.anelli.splice(i, 1);
+      }
       for (i = S.confetti.length - 1; i >= 0; i--) {
         var cf = S.confetti[i];
         cf.y += cf.vy * dt; cf.x += cf.vx * dt; cf.rot += dt * 6;
         if (cf.y > H2_CONFIG.ALTEZZA + 20) S.confetti.splice(i, 1);
       }
 
-      /* blink */
       S.blinkTimer -= dt;
       if (S.blinkTimer <= 0) { S.blink = 0.15; S.blinkTimer = 2 + Math.random() * 3; }
       if (S.blink > 0) S.blink -= dt;
 
-      /* stormo ambientale (non letale) */
       if (S.stormo) {
         S.stormo.x -= S.stormo.vx * dt;
         if (S.stormo.x < -120) S.stormo = null;
@@ -681,29 +646,24 @@
         }
       }
 
-      /* banner del deserto */
       if (!S.desertoAnnunciato && S.metro >= H2_CONFIG.ZONA_DESERTO_M) {
         S.desertoAnnunciato = true;
         S.bannerMs = H2_CONFIG.DURATA_BANNER_MS / 1000;
-        if (window.H2_AUDIO) { H2_AUDIO.zona("deserto"); H2_AUDIO.bannerZona(); }
+        if (window.H2_AUDIO && window.H2_AUDIO.zona) window.H2_AUDIO.zona("deserto");
+        if (window.H2_AUDIO && window.H2_AUDIO.bannerZona) window.H2_AUDIO.bannerZona();
       }
       if (S.bannerMs > 0) S.bannerMs -= dt;
 
-      /* tic-tac di tensione negli ultimi 400 m */
       if (S.metro > 2200 && !S._ticTac) {
         S._ticTac = true;
-        if (window.H2_AUDIO) H2_AUDIO.fine(true);
+        if (window.H2_AUDIO && window.H2_AUDIO.fine) window.H2_AUDIO.fine(true);
       }
-      if (S.bannerMs > 0) S.bannerMs -= dt;
 
-      /* traguardo */
       if (S.metro >= H2_CONFIG.TRAGUARDO_M) { _chiudi(true); return; }
 
-      /* conta gli ostacoli superati */
       while (S.iDa < tracciato.length) {
         var o0 = tracciato[S.iDa];
         if (o0.largo > 0) {
-          /* buca superata quando il bordo destro e' alle spalle */
           var xb = _h2X(o0, S) + o0.largo * H2_CONFIG.PXm;
           if (xb < H2_CONFIG.OTTO_X - 6) { S.ostacoli_superati++; S.iDa++; }
           else break;
@@ -732,18 +692,19 @@
           mo.presa = true;
           S.monetine++;
           _spawnScintille(mx, my);
-          if (window.H2_AUDIO) H2_AUDIO.monetina();
+          S.anelli.push({ x: mx, y: my, r: 6, vita: 0.22 });   /* rev.E */
+          _sfx("monetina");
         }
       }
 
-      /* collisioni (stessa _h2X del disegno) */
+      /* collisioni */
       for (var j = S.iDa; j < tracciato.length; j++) {
         var o = tracciato[j];
         var x = _h2X(o, S);
         if (x > H2_CONFIG.LARGHEZZA + 80) break;
-        if (o.largo > 0) continue;              /* buche: gestite da _dentroBuca */
+        if (o.largo > 0) continue;
         var b = _h2Box(o, x);
-        if (b.morbido) continue;                /* dosso/duna: non letali */
+        if (b.morbido) continue;
         if (_sovrappone(b, otto)) {
           S.causa = CAUSE[o.tipo] || "inciampato";
           _chiudi(false);
@@ -752,7 +713,6 @@
       }
     }
 
-    /* Otto e' dentro un intervallo-buca? (usato a terra e all'atterraggio) */
     function _dentroBuca() {
       var xOtto = H2_CONFIG.OTTO_X + 17;
       for (var j = S.iDa; j < tracciato.length; j++) {
@@ -775,7 +735,6 @@
     function _disegnaSfondo() {
       var T = H2_CONFIG.TERRENO_Y;
       var f = _fattoreDeserto();
-      /* palette adulta: cielo azzurro-aceto -> ocra caldo spento */
       var cielo  = _col([176, 200, 210], [214, 190, 150], f);
       var terra  = _col([112, 128, 84],  [190, 155, 100], f);
       var collina = _col([134, 148, 108], [200, 172, 122], f);
@@ -784,13 +743,11 @@
       ctx.fillStyle = cielo;
       ctx.fillRect(0, 0, H2_CONFIG.LARGHEZZA, T);
 
-      /* sole pallido, senza raggi ruotanti */
       ctx.fillStyle = "rgba(240,228,190,0.9)";
       ctx.beginPath(); ctx.arc(264, 58, 15, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "rgba(240,228,190,0.25)";
       ctx.beginPath(); ctx.arc(264, 58, 24, 0, Math.PI * 2); ctx.fill();
 
-      /* nuvole sottili, strisce piatte */
       ctx.fillStyle = "rgba(235,238,238,0.7)";
       for (var n = 0; n < 3; n++) {
         var nx = ((H2_CONFIG.LARGHEZZA + 200) - (S.metro * (2 + n) % (H2_CONFIG.LARGHEZZA + 200))) %
@@ -801,7 +758,6 @@
         ctx.fill();
       }
 
-      /* colline con foschia atmosferica: la piu' lontana e' slavata */
       for (var h = 1; h >= 0; h--) {
         ctx.fillStyle = h === 1 ? foschia : collina;
         var offset = (S.metro * H2_CONFIG.PXm * (0.2 + h * 0.15)) % 160;
@@ -813,14 +769,11 @@
         ctx.lineTo(H2_CONFIG.LARGHEZZA, T); ctx.closePath(); ctx.fill();
       }
 
-      /* terreno */
       ctx.fillStyle = terra;
       ctx.fillRect(0, T, H2_CONFIG.LARGHEZZA, H2_CONFIG.ALTEZZA - T);
-      /* linea d'orizzonte netta */
       ctx.fillStyle = "rgba(0,0,0,0.12)";
       ctx.fillRect(0, T, H2_CONFIG.LARGHEZZA, 2);
 
-      /* dettagli terra: ciuffi d'erba nel prato, pietruzze nel deserto */
       if (f < 1) {
         ctx.strokeStyle = "rgba(72,92,52," + (1 - f) + ")"; ctx.lineWidth = 2;
         for (var k = 0; k < 12; k++) {
@@ -890,10 +843,9 @@
     }
 
     function _disegnaOstacoli() {
-      var f = _fattoreDeserto();
       for (var i = S.iDa; i < tracciato.length; i++) {
         var o = tracciato[i];
-        if (o.largo > 0) {                       /* buche */
+        if (o.largo > 0) {
           _disegnaBuca(ctx, o, S, o.tipo === "crepa");
           continue;
         }
@@ -909,7 +861,6 @@
         else if (o.tipo.indexOf("albero") === 0) _disegnaAlbero(ctx, x, o, S);
         else _disegnaCactus(ctx, x, o);
       }
-      /* bandiera del traguardo */
       var xf = H2_CONFIG.OTTO_X + (H2_CONFIG.TRAGUARDO_M - S.metro) * H2_CONFIG.PXm;
       if (xf > -40 && xf < H2_CONFIG.LARGHEZZA + 40) {
         var T = H2_CONFIG.TERRENO_Y;
@@ -938,6 +889,14 @@
         ctx.fillStyle = "rgba(220,174,62," + Math.max(0, s.vita * 2.5) + ")";
         ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
       }
+      for (var k = 0; k < S.anelli.length; k++) {
+        var a = S.anelli[k];
+        ctx.globalAlpha = Math.max(0, Math.min(1, a.vita / 0.22));
+        ctx.strokeStyle = "#ffd166";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
     }
 
     function _disegnaConfetti() {
@@ -952,7 +911,6 @@
       }
     }
 
-    /* Otto: elefante flat sobrio (palette grigio-acciaio) */
     function _disegnaOtto() {
       var yTerra = S.yTerreno - S.ySalto;
       var sq = S.squash;
@@ -960,14 +918,12 @@
       var grigio = "#8a94a2", scuro = "#6e7682", interno = "#b9bec6";
       var cx = H2_CONFIG.OTTO_X + 17;
 
-      /* ombra a terra */
       var sc = 1 - _clamp(S.ySalto / 220, 0, 0.55);
       ctx.fillStyle = "rgba(0,0,0,0.20)";
       ctx.beginPath();
       ctx.ellipse(cx, S.yTerreno + 4, 22 * sc, 5 * sc, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      /* gambe */
       var fase = S.inAria ? 0 : Math.sin(S.metro * 3) * 7;
       var ySpalla = yTerra - hCorpo + 6;
       ctx.fillStyle = scuro;
@@ -981,13 +937,11 @@
       ctx.fillRect(cx - 15, yTerra - g1 - 2, 7, 2);
       ctx.fillRect(cx + 6, yTerra - g1 - 2, 7, 2);
 
-      /* corpo */
       ctx.fillStyle = grigio;
       ctx.beginPath();
       ctx.ellipse(cx, yTerra - hCorpo / 2 - 10, wCorpo, hCorpo / 2 + 2, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      /* orecchio grande */
       var batt = Math.sin(S.tempo * 9) * (S.inAria ? 8 : 3);
       ctx.fillStyle = scuro;
       ctx.beginPath();
@@ -998,14 +952,12 @@
       ctx.ellipse(cx - 5, yTerra - hCorpo - 12 + batt * 0.3, 8, 10, -0.3 + batt * 0.02, 0, Math.PI * 2);
       ctx.fill();
 
-      /* testa */
       var yTesta = yTerra - hCorpo - 8;
       ctx.fillStyle = grigio;
       ctx.beginPath();
       ctx.ellipse(cx + 12, yTesta, 13, 12, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      /* proboscide che ondeggia */
       var onda = Math.sin(S.metro * 2) * 4;
       ctx.strokeStyle = grigio;
       ctx.lineWidth = 7;
@@ -1017,7 +969,6 @@
       ctx.fillStyle = scuro;
       ctx.beginPath(); ctx.arc(cx + 30, yTesta + 22 + onda, 3.5, 0, Math.PI * 2); ctx.fill();
 
-      /* occhio con blink (niente blush, niente sorrisone) */
       ctx.fillStyle = "#f0ede6";
       ctx.beginPath(); ctx.arc(cx + 15, yTesta - 3, 4.2, 0, Math.PI * 2); ctx.fill();
       if (S.blink > 0) {
@@ -1028,7 +979,6 @@
         ctx.beginPath(); ctx.arc(cx + 16, yTesta - 3, 2.2, 0, Math.PI * 2); ctx.fill();
       }
 
-      /* zanna piccola */
       ctx.fillStyle = "#ded8c8";
       ctx.beginPath();
       ctx.moveTo(cx + 22, yTesta + 8);
@@ -1037,26 +987,17 @@
       ctx.fill();
     }
 
+    /* HUD unica CYS_HUD: fascia 22 px (metri | monetine) */
     function _disegnaHUD() {
-      ctx.fillStyle = "rgba(30,30,36,0.55)";
-      ctx.font = "bold 13px 'Segoe UI', sans-serif";
-      ctx.fillText(Math.round(S.metro) + " / " + H2_CONFIG.TRAGUARDO_M + " m", 10, 20);
-
-      var mo = Math.min(H2_CONFIG.MONETA_PUNTI_MAX, S.monetine);
-      ctx.font = "bold 15px 'Segoe UI', sans-serif";
-      ctx.strokeStyle = "rgba(30,30,36,0.55)";
-      ctx.lineWidth = 3;
-      ctx.strokeText("\uD83E\uDE99 " + S.monetine + " (+" + mo + ")", 10, 40);
-      ctx.fillStyle = "#dcae3e";
-      ctx.fillText("\uD83E\uDE99 " + S.monetine + " (+" + mo + ")", 10, 40);
-
-      /* indicatore audio */
-      if (window.H2_AUDIO) {
-        ctx.fillStyle = "rgba(30,30,36,0.55)";
-        ctx.font = "11px 'Segoe UI', sans-serif";
-        ctx.fillText(window.H2_AUDIO.eMuto()
-          ? "[H] audio OFF"
-          : "[H] audio ON", 10, H2_CONFIG.ALTEZZA - 10);
+      if (window.CYS_HUD) {
+        var z = CYS_HUD.fascia(ctx, H2_CONFIG.LARGHEZZA);
+        CYS_HUD.voce(ctx, z.xo, z.y, "metri", Math.round(S.metro) + " / " + H2_CONFIG.TRAGUARDO_M);
+        var mo = Math.min(H2_CONFIG.MONETA_PUNTI_MAX, S.monetine);
+        CYS_HUD.centro(ctx, z.xc, z.y, "\u25CF " + S.monetine + " (+" + mo + ")");
+        if (window.H2_AUDIO && typeof window.H2_AUDIO.eMuto === "function") {
+          CYS_HUD.nota(ctx, 8, H2_CONFIG.ALTEZZA - 10,
+            window.H2_AUDIO.eMuto() ? "[H] audio OFF" : "[H] audio ON", "left");
+        }
       }
 
       if (S.bannerMs > 0) {
@@ -1064,7 +1005,8 @@
         ctx.fillStyle = "rgba(96,66,28," + (alpha * 0.85) + ")";
         ctx.fillRect(0, 200, H2_CONFIG.LARGHEZZA, 56);
         ctx.fillStyle = "rgba(245,240,225," + alpha + ")";
-        ctx.font = "bold 24px 'Segoe UI', sans-serif";
+        var font = (window.CYS_HUD ? window.CYS_HUD.FONT : "'Segoe UI', sans-serif");
+        ctx.font = "bold 24px " + font;
         ctx.textAlign = "center";
         ctx.fillText("DESERTO", H2_CONFIG.LARGHEZZA / 2, 236);
         ctx.textAlign = "left";
@@ -1072,20 +1014,21 @@
     }
 
     function _disegnaOverlay(risolto) {
+      var font = (window.CYS_HUD ? window.CYS_HUD.FONT : "'Segoe UI', sans-serif");
       ctx.fillStyle = "rgba(18,18,24,0.72)";
       ctx.fillRect(0, 0, H2_CONFIG.LARGHEZZA, H2_CONFIG.ALTEZZA);
       ctx.textAlign = "center";
       ctx.fillStyle = "#f0ede6";
-      ctx.font = "bold 22px 'Segoe UI', sans-serif";
+      ctx.font = "bold 22px " + font;
       ctx.fillText(risolto ? "TRAGUARDO TAGLIATO" : "RITORNO A CASA",
                    H2_CONFIG.LARGHEZZA / 2, 200);
-      ctx.font = "15px 'Segoe UI', sans-serif";
+      ctx.font = "15px " + font;
       ctx.fillStyle = "#dcae3e";
       var causa = risolto
-        ? Math.round(S.metro) + " m in " + Math.round(S.tempo) + " s \u2014 \uD83E\uDE99 " + S.monetine
+        ? Math.round(S.metro) + " m in " + Math.round(S.tempo) + " s \u2014 \u25CF " + S.monetine
         : S.causa + " a " + Math.round(S.metro) + " m";
       ctx.fillText(causa, H2_CONFIG.LARGHEZZA / 2, 230);
-      ctx.font = "26px 'Segoe UI', sans-serif";
+      ctx.font = "26px " + font;
       ctx.fillText(risolto ? "\uD83D\uDC18\uD83C\uDFC6" : "\uD83D\uDC18",
                    H2_CONFIG.LARGHEZZA / 2, 290);
       ctx.textAlign = "left";
@@ -1116,6 +1059,12 @@
 
     _rafId = requestAnimationFrame(_frame);
   }
+
+  /* --------------------- dati del tracciato per giochi.js ---------------- */
+  window.H2_infoTracciato = function (seed) {
+    var t = _generaTracciato((seed >>> 0));
+    return { nOstacoli: Math.max(1, t.length), tragurdoM: H2_CONFIG.TRAGUARDO_M };
+  };
 
   window.H2_CONFIG = H2_CONFIG;
   window.avviaHurdles = _avvia;
