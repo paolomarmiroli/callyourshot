@@ -1,14 +1,20 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/hurdles/hurdles.js
-   M2.2 rev.E: HUD unico (CYS_HUD) + anello alla raccolta moneta
+   M2.3 rev.E.1: HUD unico (CYS_HUD) + audio completo (tema "prato" -> "deserto")
    ----------------------------------------------------------------------------
+   NOVITA' rev.E.1 (FIX AUDIO):
+   - MUSICA: il tema "prato" parte al primo tocco (_musicaInizio, una volta
+     sola) e passa a "deserto" quando si supera la soglia dei 1200 m;
+     a fine run _chiudi ferma tutto dopo 2,5 s.
+   - Sostituite due chiamate a funzioni che il modulo audio unico non ha
+     (bannerZona, fine): ora usano _sfx("campanella").
+   - SFX: salto, monetina, atterraggio, morte, traguardo (via CYS_AUDIO).
+
    NOVITA' rev.E (M5.4):
    - HUD disegnata col modulo unico CYS_HUD: fascia 22 px (metri | monetine),
-     niente più testi a mano in alto a sinistra; indicatore audio in basso.
-   - anello d'oro alla raccolta della monetina (feedback visivo in più).
-   Tutto il resto (fossati, crepe, palette arcade, tracciato 2600 m) è
-   invariato rispetto alla rev.D.
+     niente piu' testi a mano in alto a sinistra; indicatore audio in basso.
+   - anello d'oro alla raccolta della monetina.
    ----------------------------------------------------------------------------
    Contratto (INVARIATO nella firma):
      window.avviaHurdles(seed, fine [, contenitore])
@@ -425,6 +431,15 @@
       try { f(arg); } catch (e) { /* audio non critico */ }
     }
 
+    /* rev.E.1: MUSICA del tema "prato" al primo tocco, una sola volta.
+       La musica puo' partire solo dopo un gesto dell'utente (regola browser). */
+    var _musicaAvviata = false;
+    function _musicaInizio() {
+      if (_musicaAvviata || !window.H2_AUDIO || typeof window.H2_AUDIO.musica !== "function") return;
+      _musicaAvviata = true;
+      try { window.H2_AUDIO.musica("prato"); } catch (e) {}
+    }
+
     function _quotaTerreno() {
       var T = H2_CONFIG.TERRENO_Y;
       for (var i = S.iDa; i < tracciato.length; i++) {
@@ -451,6 +466,7 @@
     function _premi(e) {
       if (e && e.preventDefault) e.preventDefault();
       if (window.H2_AUDIO && window.H2_AUDIO.avvia) { try { window.H2_AUDIO.avvia(); } catch (err) {} }
+      _musicaInizio();                       /* rev.E.1: tema "prato" dal primo tocco */
       if (S.finita) return;
       S.premuto = true;
       if (!S.inAria) {
@@ -616,7 +632,7 @@
       }
       for (i = S.anelli.length - 1; i >= 0; i--) {
         var an = S.anelli[i];
-        an.vita -= dt; an.r += 70 * dt; an.x -= S.metro * 0 + _velocitaMS(S.metro) * H2_CONFIG.PXm * dt * 0;
+        an.vita -= dt; an.r += 70 * dt;
         if (an.vita <= 0) S.anelli.splice(i, 1);
       }
       for (i = S.confetti.length - 1; i >= 0; i--) {
@@ -650,13 +666,13 @@
         S.desertoAnnunciato = true;
         S.bannerMs = H2_CONFIG.DURATA_BANNER_MS / 1000;
         if (window.H2_AUDIO && window.H2_AUDIO.zona) window.H2_AUDIO.zona("deserto");
-        if (window.H2_AUDIO && window.H2_AUDIO.bannerZona) window.H2_AUDIO.bannerZona();
+        _sfx("campanella");                    /* rev.E.1: al posto di bannerZona() */
       }
       if (S.bannerMs > 0) S.bannerMs -= dt;
 
       if (S.metro > 2200 && !S._ticTac) {
         S._ticTac = true;
-        if (window.H2_AUDIO && window.H2_AUDIO.fine) window.H2_AUDIO.fine(true);
+        _sfx("campanella");                    /* rev.E.1: ultimi 400 m, al posto di fine() */
       }
 
       if (S.metro >= H2_CONFIG.TRAGUARDO_M) { _chiudi(true); return; }
@@ -1063,7 +1079,7 @@
   /* --------------------- dati del tracciato per giochi.js ---------------- */
   window.H2_infoTracciato = function (seed) {
     var t = _generaTracciato((seed >>> 0));
-    return { nOstacoli: Math.max(1, t.length), tragurdoM: H2_CONFIG.TRAGUARDO_M };
+    return { nOstacoli: Math.max(1, t.length), traguardoM: H2_CONFIG.TRAGUARDO_M };
   };
 
   window.H2_CONFIG = H2_CONFIG;
