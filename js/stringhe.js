@@ -53,6 +53,8 @@ const STRINGHE = {
     nota_marco: "impulsivo",
     nota_anna: "metodica",
     nota_giulia: "imprevedibile",
+    btn_allenamento: "Allenamento",
+    titolo_allenamento: "Allenamento · {g} (non conta)",
 
     g_seq_nome: "La Sequenza",
     g_seq_desc: "Trova il numero che completa la sequenza. Primo colpo: 100 punti, secondo 70, terzo 50.",
