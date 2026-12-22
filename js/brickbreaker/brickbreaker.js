@@ -1,13 +1,19 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/brickbreaker/brickbreaker.js
-   M3.1 rev.C: doppio tap per il lancio, palette viva, effetti combo/oro
+   M3.1 rev.D: HUD unico (CYS_HUD) + effetti (anelli, schegge, squash, slow-mo)
    ----------------------------------------------------------------------------
-   FIX rev.C.1: le celle vuote delle forme (il muro non è più pieno) sono
-   oggetti mattone spenti {vita:0} e NON più null: tutti i cicli su muro[]
-   (conteggio, flash, disegno, collisione) sono sicuri. Prima il primo frame
-   lanciava TypeError su una cella null e il gioco non partiva.
-   ----------------------------------------------------------------------------
+   NOVITA' rev.D (M5.4):
+   - HUD disegnata col modulo unico CYS_HUD (fascia 22 px: mattoni | tempo | vite)
+     e etichette in basso per palline, LARGHEZZA, SLOW, audio.
+   - EFFETTI: anello d'impatto e schegge quando un mattone si rompe; squash
+     della barra al rimbalzo; flash bianco alle combo x3/x5/x8; slow-mo breve
+     quando resta l'ultimo mattone; etichetta combo come pillola CYS_HUD.
+   - SUONI (js/audio.js): colpo (rimbalzo barra), rimbalzo (pareti/mattoni
+     danneggiati), scoppio (mattone rotto, altezza col combo), catena, ping
+     (oro), capsula.
+   - Esporta window.BB_infoMuro(seed) -> { rompibili, duriOro }: serve a
+     giochi.js per la simulazione amici sui dati veri del muro del giorno.
    Contratto (INVARIATO nella firma):
      window.avviaBrickBreaker(seed, fine [, contenitore])
        fine -> { risolto, punti 0-100, dettaglio,
@@ -24,8 +30,8 @@
     BARRA_W: 64, BARRA_H: 12,
     BARRA_W_LARGA: 90,
     PALLOLA_R: 6,
-    VEL_PALLA_PX: 265,             /* px/s iniziale (era 230: +15%) */
-    VEL_MAX_PX: 420,               /* tetto (era 380) */
+    VEL_PALLA_PX: 265,             /* px/s iniziale */
+    VEL_MAX_PX: 420,               /* tetto */
     RAMP_VEL: 0.05,
     VITE_INIZIALI: 2,              /* 2 VITE */
     TETTO_TEMPO_S: 300,            /* 5 minuti */
@@ -329,6 +335,11 @@
       capsuleCadenti: [],
       particelle: [],
       etichette: [],                 /* testi fluttuanti (combo) */
+      anelli: [],                    /* anelli d'impatto (rev.D) */
+      schegge: [],                   /* schegge dei mattoni (rev.D) */
+      squash: 1,                     /* squash della barra al rimbalzo */
+      flashCombo: 0,                 /* flash bianco alle soglie combo */
+      slowmo: 0, slowmoFatto: false, /* slow-mo sull'ultimo mattone */
       causa: "",
       finita: false,
       occhi: { px: 0, py: 0 },
@@ -338,6 +349,14 @@
       shake: 0,
       scia: []                       /* scia delle palline */
     };
+
+    /* suono con guardia + argomento opzionale */
+    function _sfx(nome, arg) {
+      if (!window.H2_AUDIO) return;
+      var f = window.H2_AUDIO[nome];
+      if (typeof f !== "function") return;
+      try { f(arg); } catch (e) { /* audio non critico */ }
+    }
 
     function _pallaNuova() {
       return {
@@ -365,6 +384,7 @@
         S.palle[0].y = BB_CONFIG.TERRENO_BARRA_Y - BB_CONFIG.PALLOLA_R - 2;
       }
     }
+    function _lanciaMax() { _lanciaPalla(); }
     function _lanciaPalla() {
       if (S.lanciata || S.finita || S.palle.length === 0) return;
       S.lanciata = true;
@@ -374,11 +394,11 @@
       S.palle[0].vx = Math.sin(ang) * v;
       S.palle[0].vy = Math.cos(ang) * v;
       if (S.palle[0].vy > -v * 0.5) S.palle[0].vy = -v * 0.5;
-      if (window.H2_AUDIO) H2_AUDIO.salto();
+      _sfx("salto");
     }
     canvas.addEventListener("pointerdown", function (e) {
       e.preventDefault();
-      if (window.H2_AUDIO) H2_AUDIO.avvia();
+      if (window.H2_AUDIO && window.H2_AUDIO.avvia) { try { window.H2_AUDIO.avvia(); } catch (err) {} }
       S.dragAttivo = true;
       var rect = canvas.getBoundingClientRect();
       var scaleX = BB_CONFIG.LARGHEZZA / rect.width;
@@ -405,8 +425,8 @@
     window.addEventListener("keydown", function (e) {
       if (e.code === "ArrowLeft")  _muoviBarra(S.barraX + S.barraW / 2 - 18);
       if (e.code === "ArrowRight") _muoviBarra(S.barraX + S.barraW / 2 + 18);
-      if (e.code === "Space") { _lanciaPalla(); if (window.H2_AUDIO) H2_AUDIO.avvia(); }
-      if (e.code === "KeyH" && window.H2_AUDIO) H2_AUDIO.toggleMute();
+      if (e.code === "Space") { _lanciaPalla(); if (window.H2_AUDIO && window.H2_AUDIO.avvia) { try { window.H2_AUDIO.avvia(); } catch (err) {} } }
+      if (e.code === "KeyH" && window.H2_AUDIO && window.H2_AUDIO.toggleMute) window.H2_AUDIO.toggleMute();
     });
 
     function _velocitaPalla() {
@@ -432,6 +452,24 @@
         });
       }
     }
+    function _anello(x, y, colore) {
+      S.anelli.push({ x: x, y: y, r: 5, vita: 0.2, colore: colore || "#ffcc33" });
+    }
+    function _schegge(x, y, colore, n) {
+      n = n || 5;
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * Math.PI * 2;
+        var sp = 60 + Math.random() * 110;
+        S.schegge.push({
+          x: x + (Math.random() - 0.5) * 20, y: y + (Math.random() - 0.5) * 8,
+          vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60,
+          rot: Math.random() * 6, rotv: (Math.random() - 0.5) * 12,
+          w: 3 + Math.random() * 3, h: 2 + Math.random() * 2,
+          vita: 0.35 + Math.random() * 0.3,
+          colore: colore || "#ff5a4a"
+        });
+      }
+    }
     function _etichetta(x, y, testo) {
       S.etichette.push({ x: x, y: y, testo: testo, vita: 0.8 });
     }
@@ -454,9 +492,13 @@
 
       if (risolto) {
         _sparks(BB_CONFIG.LARGHEZZA / 2, 200, 80, "#ffcc33");
-        if (window.H2_AUDIO) H2_AUDIO.traguardo();
-      } else if (window.H2_AUDIO) H2_AUDIO.morte();
-      if (window.H2_AUDIO) setTimeout(H2_AUDIO.ferma, 2500);
+        _sfx("traguardo");
+      } else {
+        _sfx("morte");
+      }
+      if (window.H2_AUDIO && window.H2_AUDIO.ferma) {
+        setTimeout(function () { try { window.H2_AUDIO.ferma(); } catch (e) {} }, 2500);
+      }
 
       fine({
         risolto: risolto,
@@ -496,8 +538,10 @@
         for (var fc = 0; fc < muro[fr].length; fc++)
           if (muro[fr][fc].flash > 0) muro[fr][fc].flash -= dt;
 
-      /* shake */
+      /* shake, squash, flash combo */
       if (S.shake > 0) S.shake -= dt;
+      if (S.flashCombo > 0) S.flashCombo -= dt;
+      S.squash += (1 - S.squash) * Math.min(1, dt * 12);
 
       /* particelle */
       for (var pi = S.particelle.length - 1; pi >= 0; pi--) {
@@ -505,6 +549,20 @@
         pt.vita -= dt;
         pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 220 * dt;
         if (pt.vita <= 0) S.particelle.splice(pi, 1);
+      }
+      /* anelli */
+      for (var ri = S.anelli.length - 1; ri >= 0; ri--) {
+        var an = S.anelli[ri];
+        an.vita -= dt; an.r += 120 * dt;
+        if (an.vita <= 0) S.anelli.splice(ri, 1);
+      }
+      /* schegge */
+      for (var gi = S.schegge.length - 1; gi >= 0; gi--) {
+        var sg = S.schegge[gi];
+        sg.vita -= dt;
+        sg.x += sg.vx * dt; sg.y += sg.vy * dt; sg.vy += 320 * dt;
+        sg.rot += sg.rotv * dt;
+        if (sg.vita <= 0) S.schegge.splice(gi, 1);
       }
       /* etichette */
       for (var ei = S.etichette.length - 1; ei >= 0; ei--) {
@@ -544,14 +602,17 @@
           if (b.x < BB_CONFIG.MARGINE + BB_CONFIG.PALLOLA_R) {
             b.x = BB_CONFIG.MARGINE + BB_CONFIG.PALLOLA_R;
             b.vx = Math.abs(b.vx);
+            _sfx("rimbalzo");
           }
           if (b.x > BB_CONFIG.LARGHEZZA - BB_CONFIG.MARGINE - BB_CONFIG.PALLOLA_R) {
             b.x = BB_CONFIG.LARGHEZZA - BB_CONFIG.MARGINE - BB_CONFIG.PALLOLA_R;
             b.vx = -Math.abs(b.vx);
+            _sfx("rimbalzo");
           }
           if (b.y < BB_CONFIG.MARGINE + BB_CONFIG.PALLOLA_R) {
             b.y = BB_CONFIG.MARGINE + BB_CONFIG.PALLOLA_R;
             b.vy = Math.abs(b.vy);
+            _sfx("rimbalzo");
           }
 
           /* barra */
@@ -566,7 +627,8 @@
             b.vx = Math.sin(angolo) * v;
             b.vy = -Math.cos(angolo) * v;
             S.combo = 0;                       /* toccare la barra azzera la combo */
-            if (window.H2_AUDIO) H2_AUDIO.salto();
+            S.squash = 1.12;                   /* squash della barra (rev.D) */
+            _sfx("colpo");
           }
 
           /* sotto il fondo: questa pallina e' persa */
@@ -646,7 +708,7 @@
       } else if (tipo === "MULTI") {
         _sdoppiaPalla();
       }
-      if (window.H2_AUDIO) H2_AUDIO.monetina();
+      _sfx("capsula");
       _etichetta(S.barraX + S.barraW / 2, BB_CONFIG.TERRENO_BARRA_Y - 24, tipo);
     }
 
@@ -707,6 +769,14 @@
                 S.vitaMaxRotta = Math.max(S.vitaMaxRotta, m.max === Infinity ? 0 : m.max);
 
                 _sparks(cxBottone, cyBottone, 7 + (m.max === 3 ? 5 : 0), _coloreMat(m.max));
+                _anello(cxBottone, cyBottone, _coloreMat(m.max));                 /* rev.D */
+                _schegge(cxBottone, cyBottone, _coloreMat(m.max), 5);             /* rev.D */
+                _sfx("scoppio", S.combo);
+                if (S.combo >= 3) _sfx("catena");
+                if (S.combo === 3 || S.combo === 5 || S.combo === 8) S.flashCombo = 0.12;
+                if (rompibili - S.rotte === 1 && !S.slowmoFatto) {                /* ultimo mattone */
+                  S.slowmoFatto = true; S.slowmo = 0.15;
+                }
 
                 /* capsule: e' il momento giusto? */
                 while (iCap < capsule.length && capsule[iCap].suRottura <= S.rotte) {
@@ -717,15 +787,15 @@
                 }
 
                 if (S.combo >= 2) _etichetta(cxBottone, cyBottone, "x" + S.combo);
-
-                if (window.H2_AUDIO) H2_AUDIO.atterraggio();
               } else {
                 S.vitaMaxRotta = Math.max(S.vitaMaxRotta, m.vita + 1);
                 _sparks(cxBottone, cyBottone, 3, "#f0ede6");
-                if (window.H2_AUDIO) H2_AUDIO.atterraggio();
+                _sfx("rimbalzo");
               }
             } else {
               _sparks(cxBottone, cyBottone, 4, BB_COLORI["oro"].base);
+              _anello(cxBottone, cyBottone, BB_COLORI["oro"].base);
+              _sfx("ping");
             }
             return;
           }
@@ -808,13 +878,16 @@
       var y = BB_CONFIG.TERRENO_BARRA_Y;
       var x = S.barraX, w = S.barraW, h = BB_CONFIG.BARRA_H;
       var corpo = "#8a94a2", scuro = "#6e7682";
+      /* squash: allarga la barra attorno al centro (solo disegno) */
+      var wDraw = w * S.squash;
+      var xDraw = x - (wDraw - w) / 2;
 
       ctx.fillStyle = "rgba(0,0,0,0.25)";
-      ctx.fillRect(x + 2, y + 3, w, h);
+      ctx.fillRect(xDraw + 2, y + 3, wDraw, h);
       ctx.fillStyle = corpo;
-      ctx.fillRect(x, y, w, h);
+      ctx.fillRect(xDraw, y, wDraw, h);
       ctx.fillStyle = scuro;
-      ctx.fillRect(x, y + h - 3, w, 3);
+      ctx.fillRect(xDraw, y + h - 3, wDraw, 3);
 
       var occhioDX = Math.min(11, w / 5);
       var cxBarra = x + w / 2;
@@ -868,8 +941,9 @@
         ctx.beginPath(); ctx.arc(p.x - 2, p.y - 2, r * 0.35, 0, Math.PI * 2); ctx.fill();
       }
       if (!S.lanciata) {
+        var font = (window.CYS_HUD ? window.CYS_HUD.FONT : "'Segoe UI', sans-serif");
         ctx.fillStyle = "rgba(240,237,230,0.85)";
-        ctx.font = "bold 12px 'Segoe UI', sans-serif";
+        ctx.font = "bold 12px " + font;
         ctx.textAlign = "center";
         ctx.fillText("doppio tap per lanciare", BB_CONFIG.LARGHEZZA / 2, BB_CONFIG.TERRENO_BARRA_Y - 40);
         ctx.textAlign = "left";
@@ -892,54 +966,66 @@
     }
 
     function _disegnaEffetti() {
+      /* anelli d'impatto */
+      for (var i = 0; i < S.anelli.length; i++) {
+        var an = S.anelli[i];
+        ctx.globalAlpha = Math.max(0, Math.min(1, an.vita / 0.2));
+        ctx.strokeStyle = an.colore;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(an.x, an.y, an.r, 0, Math.PI * 2); ctx.stroke();
+      }
+      /* schegge */
+      for (var g = 0; g < S.schegge.length; g++) {
+        var sg = S.schegge[g];
+        ctx.globalAlpha = Math.max(0, Math.min(1, sg.vita * 2.2));
+        ctx.fillStyle = sg.colore;
+        ctx.save();
+        ctx.translate(sg.x, sg.y);
+        ctx.rotate(sg.rot);
+        ctx.fillRect(-sg.w / 2, -sg.h / 2, sg.w, sg.h);
+        ctx.restore();
+      }
       /* particelle */
-      for (var i = 0; i < S.particelle.length; i++) {
-        var p = S.particelle[i];
+      for (var pI = 0; pI < S.particelle.length; pI++) {
+        var p = S.particelle[pI];
         ctx.globalAlpha = Math.max(0, Math.min(1, p.vita * 2.5));
         ctx.fillStyle = p.colore;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
       }
       ctx.globalAlpha = 1;
-      /* etichette */
+      /* etichette: combo come pillola CYS_HUD, altre come testo */
       for (var k = 0; k < S.etichette.length; k++) {
         var e = S.etichette[k];
-        ctx.globalAlpha = Math.max(0, Math.min(1, e.vita * 1.6));
-        ctx.fillStyle = "#ffd166";
-        ctx.font = "bold 14px 'Segoe UI', sans-serif";
-        ctx.fillText(e.testo, e.x, e.y);
+        var isCombo = e.testo.charAt(0) === "x";
+        if (isCombo && window.CYS_HUD) {
+          ctx.globalAlpha = Math.max(0, Math.min(1, e.vita * 1.6));
+          CYS_HUD.pillola(ctx, e.x, e.y, e.testo, CYS_HUD.COLORI.ACCENTO);
+        } else {
+          ctx.globalAlpha = Math.max(0, Math.min(1, e.vita * 1.6));
+          ctx.fillStyle = "#ffd166";
+          ctx.font = "bold 14px 'Segoe UI', sans-serif";
+          ctx.fillText(e.testo, e.x, e.y);
+        }
       }
       ctx.globalAlpha = 1;
     }
 
+    /* HUD unica CYS_HUD: fascia 22 px (mattoni | tempo | vite) */
     function _disegnaHUD() {
-      ctx.fillStyle = "rgba(240,237,230,0.75)";
-      ctx.font = "bold 12px 'Segoe UI', sans-serif";
-      var vx = BB_CONFIG.LARGHEZZA - BB_CONFIG.MARGINE - 8;
-      for (var i = 0; i < S.vite; i++) {
-        ctx.fillStyle = "#ff5a4a";
-        ctx.beginPath(); ctx.arc(vx - i * 14, 16, 4, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.fillStyle = "rgba(240,237,230,0.75)";
-      ctx.fillText(S.rotte + "/" + rompibili + " mattoni", 10, 20);
-      var t = Math.max(0, BB_CONFIG.TETTO_TEMPO_S - S.tempo);
-      ctx.fillText(Math.ceil(t) + " s", BB_CONFIG.LARGHEZZA / 2 - 12, 20);
-      if (S.palle.length > 1) {
-        ctx.fillStyle = "#e07cff";
-        ctx.fillText("\u25CF\u25CF " + S.palle.length + " palline", BB_CONFIG.LARGHEZZA / 2 - 28, 36);
-      }
-      if (window.H2_AUDIO) {
-        ctx.fillStyle = "rgba(240,237,230,0.4)";
-        ctx.font = "10px 'Segoe UI', sans-serif";
-        ctx.fillText(window.H2_AUDIO.eMuto() ? "[H] audio OFF" : "[H] audio ON", 10, BB_CONFIG.ALTEZZA - 10);
-      }
-      var py = 36;
-      if (S.barraLargaTimer > 0) {
-        ctx.fillStyle = "#7cc4ff";
-        ctx.fillText("LARGHEZZA " + Math.ceil(S.barraLargaTimer) + "s", 10, py); py += 13;
-      }
-      if (S.slowTimer > 0) {
-        ctx.fillStyle = "#7fe0b0";
-        ctx.fillText("SLOW " + Math.ceil(S.slowTimer) + "s", 10, py); py += 13;
+      if (!window.CYS_HUD) return;
+      var z = CYS_HUD.fascia(ctx, BB_CONFIG.LARGHEZZA);
+      CYS_HUD.voce(ctx, z.xo, z.y, "mattoni", S.rotte + "/" + rompibili);
+      CYS_HUD.centro(ctx, z.xc, z.y, CYS_HUD.tempo(BB_CONFIG.TETTO_TEMPO_S - S.tempo));
+      CYS_HUD.vite(ctx, z.xd, z.y, S.vite, Math.max(BB_CONFIG.VITE_INIZIALI, S.vite), "#ff4b3e");
+
+      /* indicazioni secondarie in basso (mai sopra il muro) */
+      var py = BB_CONFIG.ALTEZZA - 24;
+      if (S.palle.length > 1) { CYS_HUD.nota(ctx, 8, py, "\u25CF\u25CF " + S.palle.length + " palline", "left"); py -= 12; }
+      if (S.barraLargaTimer > 0) { CYS_HUD.nota(ctx, 8, py, "LARGHEZZA " + Math.ceil(S.barraLargaTimer) + "s", "left"); py -= 12; }
+      if (S.slowTimer > 0) { CYS_HUD.nota(ctx, 8, py, "SLOW " + Math.ceil(S.slowTimer) + "s", "left"); py -= 12; }
+      if (window.H2_AUDIO && typeof window.H2_AUDIO.eMuto === "function") {
+        CYS_HUD.nota(ctx, 8, BB_CONFIG.ALTEZZA - 10,
+          window.H2_AUDIO.eMuto() ? "[H] audio OFF" : "[H] audio ON", "left");
       }
     }
 
@@ -956,20 +1042,21 @@
     }
 
     function _disegnaOverlay(risolto) {
+      var font = (window.CYS_HUD ? window.CYS_HUD.FONT : "'Segoe UI', sans-serif");
       ctx.fillStyle = "rgba(18,18,24,0.72)";
       ctx.fillRect(0, 0, BB_CONFIG.LARGHEZZA, BB_CONFIG.ALTEZZA);
       ctx.textAlign = "center";
       ctx.fillStyle = "#f0ede6";
-      ctx.font = "bold 20px 'Segoe UI', sans-serif";
+      ctx.font = "bold 20px " + font;
       var titolo = risolto ? "MURO COMPLETATO!"
         : (S.causa === "tempo scaduto" ? "TEMPO SCADUTO" : "PALLINE ESAURITE");
       ctx.fillText(titolo, BB_CONFIG.LARGHEZZA / 2, 200);
-      ctx.font = "14px 'Segoe UI', sans-serif";
+      ctx.font = "14px " + font;
       ctx.fillStyle = "#ffcc33";
       ctx.fillText(S.rotte + " mattoni in " + Math.round(S.tempo) + " s", BB_CONFIG.LARGHEZZA / 2, 228);
       ctx.fillText(S.pallinePerse + " palline perse, " + S.powerupPresi.length + " capsule prese",
                    BB_CONFIG.LARGHEZZA / 2, 250);
-      ctx.font = "24px 'Segoe UI', sans-serif";
+      ctx.font = "24px " + font;
       ctx.fillText(risolto ? "\uD83E\uDD73\uD83C\uDFC6" : "\uD83E\uDD73", BB_CONFIG.LARGHEZZA / 2, 296);
       ctx.textAlign = "left";
     }
@@ -981,6 +1068,9 @@
       if (!_ultimo) _ultimo = ts;
       var dt = Math.min(0.033, (ts - _ultimo) / 1000);
       _ultimo = ts;
+
+      /* slow-mo breve sull'ultimo mattone */
+      if (S.slowmo > 0) { S.slowmo -= dt; dt *= 0.55; }
 
       _update(dt);
 
@@ -995,9 +1085,15 @@
       _disegnaBruno();
       _disegnaPalle();
       _disegnaEffetti();
-      _disegnaHUD();
       _disegnaComboGlow();
+      _disegnaHUD();
       ctx.restore();
+
+      /* flash bianco alle soglie combo */
+      if (S.flashCombo > 0) {
+        ctx.fillStyle = "rgba(255,255,255," + (S.flashCombo / 0.12 * 0.32).toFixed(2) + ")";
+        ctx.fillRect(0, 0, BB_CONFIG.LARGHEZZA, BB_CONFIG.ALTEZZA);
+      }
 
       if (S.finita) _disegnaOverlay(S.rotte >= rompibili);
 
@@ -1006,6 +1102,20 @@
 
     _rafId = requestAnimationFrame(_frame);
   }
+
+  /* --------------------- dati del muro per le simulazioni ------------------ */
+  /* giochi.js la usa per la simulazione amici sui dati veri del giorno. */
+  window.BB_infoMuro = function (seed) {
+    var m = _generaMuro((seed >>> 0));
+    var r = 0, d = 0;
+    for (var i = 0; i < m.length; i++)
+      for (var j = 0; j < m[i].length; j++) {
+        var v = m[i][j].vita;
+        if (v === 0 || v === "oro") continue;
+        r++; if (v === 3) d++;
+      }
+    return { rompibili: Math.max(1, r), duriOro: d };
+  };
 
   window.BB_CONFIG = BB_CONFIG;
   window.avviaBrickBreaker = _avvia;
