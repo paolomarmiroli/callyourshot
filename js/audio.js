@@ -195,6 +195,9 @@
     /* SFX comuni */
     salto: salto, monetina: monetina, atterraggio: atterraggio,
     morte: morte, traguardo: traguardo, verdetto: verdetto,
+    /* SFX di gioco condivisi (M5.4) */
+    colpo: colpo, scoppio: scoppio, catena: catena, rimbalzo: rimbalzo,
+    ping: ping, capsula: capsula, lampo: lampo, campanella: campanella,
     /* SFX Sky Streak */
     sparo: sparo, esplosione: esplosione, colpoSubito: colpoSubito,
     allarme: allarme, vittoria: vittoria, sconfitta: sconfitta,
