@@ -183,19 +183,10 @@
   var API = {
     avvia: function () { return _ctx(); },
     eMuto: function () { return muto; },
-    toggleMute: function () {
-      muto = !muto;
-      try {
-        localStorage.setItem(CHIAVE_MUTO, muto ? "1" : "0");
-        localStorage.setItem("h2_audio_muted", muto ? "1" : "0");
-      } catch (e) {}
-      if (muto) ferma();
-      return muto;
-    },
+    toggleMute: function () { ... },
     /* SFX comuni */
     salto: salto, monetina: monetina, atterraggio: atterraggio,
     morte: morte, traguardo: traguardo, verdetto: verdetto,
-    /* SFX di gioco condivisi (M5.4) */
     colpo: colpo, scoppio: scoppio, catena: catena, rimbalzo: rimbalzo,
     ping: ping, capsula: capsula, lampo: lampo, campanella: campanella,
     /* SFX Sky Streak */
