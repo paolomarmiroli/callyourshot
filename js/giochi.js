@@ -1,31 +1,30 @@
 "use strict";
 /* ============================================================
-   CallYourShot — giochi.js (M5.3)
+   CallYourShot — giochi.js (M5.4)
    ------------------------------------------------------------
    CONTRATTO DI GIOCO: ogni voce rispetta questa forma.
-     id                 : interno, stabile per sempre (finisce nel backend)
-     nome/descrizione   : da dizionario S("chiave") — niente testi qui
+     id                 : interno, stabile per sempre
+     nome/descrizione   : da dizionario S("chiave")
      monta(contenitore, seed, fine)
-        contenitore : <div> dove il gioco disegna la propria UI
-        seed        : numero intero del giorno (identico per tutti)
-        fine(risultato) : chiamare UNA volta a fine run con
-                          risultato = { risolto:bool, punti, dettaglio, extra? }
      simulaAmico(seed, amico) -> { risolto, punti, dettaglio, extra? }
-        (fino a M3 i dati reali arriveranno dal server)
-   Giochi VERI: sequenza e analogia (logica), hurdles (M2.1),
-     skystreak (M1), brickbreaker (M3.1), flyjet (M4.1),
-     poppedbubbles (M5.1). Nessuno stub rimasto.
+   Giochi VERI: sequenza, analogia, hurdles, skystreak,
+     brickbreaker, flyjet, poppedbubbles. Nessuno stub.
    ------------------------------------------------------------
-   M5.3: SIMULAZIONI AMICI SUI DATI VERI.
-   Come già per _simulaSkyStreak e _simulaHurdles, anche
-   brickbreaker, poppedbubbles e flyjet hanno ora la propria
-   simulazione (non più _simulaGenerica): stessa struttura del
-   risultato che il gioco vero passa a fine run (risolto, punti,
-   dettaglio, extra con i campi che il gioco espone).
-   Il calcolo parte dal seed del giorno + l'amico: è deterministico
-   (stesso giorno = stesso esito per tutti) e coerente col campo
-   che il giocatore umano trova davanti (stessa forma, stesso muro,
-   stesso percorso, perché la generazione è dal seed).
+   M5.4: SIMULAZIONI SUI DATI VERI DEL CAMPO DEL GIORNO.
+   brickbreaker, flyjet e poppedbubbles ora leggono i dati veri
+   del campo del giorno esposti dai giochi stessi (stesso seed):
+     window.BB_infoMuro(seed)     -> { rompibili, duriOro }
+     window.FJ_infoPercorso(seed) -> { nOstacoli, nMonete }
+     window.PB_infoCampo(seed)    -> { schema, nBolle }
+   Se l'hook non c'e' (gioco non ancora caricato) la simulazione
+   usa la stima di prima: non fallisce mai.
+   Le formule di punteggio ricalcano quelle dei giochi (Punti 0-100):
+     brickbreaker: mattoni x60 + duri 10 + capsule x3 (max15)
+                   + completato 10 + tempo 5
+     flyjet      : distanza x50 + monete x0.5 (max20)
+                   + ostacoli x15 + traguardo 15
+     poppedbubbles: bolle x60 + gruppo 15/10/5 + pulizia 20
+                   + tempo 5
    ============================================================ */
 
 function _rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};}
@@ -93,9 +92,7 @@ function _stubGiochi(id, chiNome, chiDesc, chiTeaser){
   };
 }
 
-/* ---------- Caricamento di Sky Streak su demanda ----------
-   Phaser (3.80.1) e main.js vengono caricati UNA sola volta,
-   in sequenza, solo la prima volta che la rotazione li richiede. */
+/* ---------- Caricamento di Sky Streak on demand ---------- */
 let _stPromessa = null;
 function _caricaScript(src){
   return new Promise(function(resolve, reject){
@@ -113,14 +110,11 @@ function _caricaSkyStreak(){
   return _stPromessa;
 }
 
-/* ---------- Sky Streak: simulazione amici ----------
-   Basata sui dati del collaudo n.1: la maggior parte vince;
-   preferenza schiacciante per Fuoco Pesante (che conserva piu'
-   vite), Giri Stretti chiude con meno vite ma bonus tattica. */
+/* ---------- Sky Streak: simulazione amici ---------- */
 function _simulaSkyStreak(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+31);
   const risolto=rnd()<amico.accuratezza;
-  const pesante=rnd()<0.85;                       // "tutti Fuoco Pesante"
+  const pesante=rnd()<0.85;
   const tattica=pesante?"pesante":"stretti";
   let vite, ondata, dettaglio;
   if(risolto){
@@ -132,7 +126,6 @@ function _simulaSkyStreak(seed, amico){
     vite=0;
     dettaglio=S("g_st_sim_m",{n:ondata});
   }
-  /* Specchio della formula composita firmata (opzione B) */
   const daOndata=Math.round((ondata/40)*60);
   const daVite=vite*10;
   const bonus=risolto?(pesante?5:10):0;
@@ -140,7 +133,7 @@ function _simulaSkyStreak(seed, amico){
            extra:{ tattica:tattica, vite:vite, ondata:ondata } };
 }
 
-/* ---------- Hurdles: caricamento e simulazione amici ---------- */
+/* ---------- Hurdles ---------- */
 let _hPromessa=null;
 function _caricaHurdles(){
   if(!_hPromessa) _hPromessa=_caricaScript("js/hurdles/hurdles.js");
@@ -157,109 +150,120 @@ function _simulaHurdles(seed, amico){
     extra:{ distanza_m:distanza, salti:salti, ostacoli_superati:Math.round(salti*0.9) } };
 }
 
-/* ---------- Brick Breaker: caricamento on demand ---------- */
+/* ---------- Brick Breaker ---------- */
 let _bbPromessa=null;
 function _caricaBrickBreaker(){
   if(!_bbPromessa){
     _bbPromessa=(window.H2_AUDIO?Promise.resolve():_caricaScript("js/hurdles/audio.js"))
-      .catch(function(){ /* audio opzionale: senza audio il gioco gira lo stesso */ })
+      .catch(function(){ /* audio opzionale */ })
       .then(function(){ return _caricaScript("js/brickbreaker/brickbreaker.js"); });
   }
   return _bbPromessa;
 }
-
-/* ---------- Brick Breaker: simulazione amici (M5.3) ----------
-   Stessa struttura di fine run del gioco vero: punti max 100 =
-   mattoni rotti/totali x 60 + bonus struttura 10 (tutti i 3-vite)
-   + capsule x 3 (max 15) + completato 10 + tempo 5 entro meta' tetto.
-   La forma del muro e' scelta dal seed: il numero di mattoni varia
-   tra ~50 e ~90 a seconda della sagoma, quindi la base e' stimata. */
+/* M5.4: usa BB_infoMuro (mattoni rompibili e 3-vite veri del muro del giorno) */
 function _simulaBrickBreaker(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+73);
   const acc=Math.max(0.05, Math.min(0.98, amico.accuratezza||0.6));
-  const base=50+Math.floor(rnd()*40);                    // mattoni rompibili del giorno
+  let base, duriOro;
+  if(typeof window.BB_infoMuro==="function"){
+    const info=window.BB_infoMuro(seed);
+    base=info.rompibili; duriOro=info.duriOro;
+  }else{
+    base=50+Math.floor(rnd()*40); duriOro=8+Math.floor(rnd()*10);
+  }
   const completa=rnd()<acc;
   const frazione=completa?1:Math.max(0.15, acc*(0.45+0.45*rnd()));
   const rotti=Math.round(base*frazione);
   const capsule=Math.min(5, Math.floor((rotti/14)*(0.5+0.8*rnd())));
-  const duri=completa && rnd()<0.55;                    // tutti i 3-vite abbattuti
+  const duriRotti=completa && rnd()<0.55 ? duriOro : Math.floor(duriOro*Math.min(1, frazione*0.5));
   const tempo=completa?Math.round(90+90*rnd()):Math.round(60+120*rnd());
-  const punti=Math.round(60*rotti/base)+(duri?10:0)+Math.min(15,capsule*3)
-              +(completa?10:0)+((completa && tempo<=150)?5:0);
+  /* specchio della formula del gioco (rev.D) */
+  const punti=Math.min(60, Math.round(rotti/Math.max(1,base)*60))
+            + (duriRotti>=duriOro?10:0)
+            + Math.min(15, capsule*3)
+            + (completa?10:0)
+            + ((completa && tempo<=150)?5:0);
   return {
     risolto:completa,
     punti:Math.max(0,Math.min(100,punti)),
     dettaglio:completa?("muro completato in "+tempo+" s ("+capsule+" capsule)")
                       :(rotti+"/"+base+" mattoni"),
-    extra:{ mattoni_rotti:rotti, mattoni_totali:base, capsule:capsule,
-            durata_s:tempo,
+    extra:{ mattoni_rotti:rotti, mattoni_totali:base, duriOro:duriOro, duri_rotti:duriRotti,
+            capsule:capsule, durata_s:tempo,
             palline_perse:completa?Math.floor(rnd()*2):2,
             vita_massima_mattone:3, powerup_presi:[],
-            causa:completa?"":"palline finite" }
+            causa:completa?"":"palline esaurite" }
   };
 }
 
-/* ---------- Fly Jet: caricamento on demand ---------- */
+/* ---------- Fly Jet ---------- */
 let _fjPromessa=null;
 function _caricaFlyJet(){
   if(!_fjPromessa){
     _fjPromessa=(window.H2_AUDIO?Promise.resolve():_caricaScript("js/hurdles/audio.js"))
-      .catch(function(){ /* audio opzionale: senza audio il gioco gira lo stesso */ })
+      .catch(function(){ /* audio opzionale */ })
       .then(function(){ return _caricaScript("js/flyjet/flyjet.js"); });
   }
   return _fjPromessa;
 }
-
-/* ---------- Fly Jet: simulazione amici (M5.3) ----------
-   Traguardo 1500 m, 3 vite, schema dal seed del giorno.
-   Punti max 100 = distanza/1500 x 50 + monete/massimo x 20
-   + vite residue/3 x 15 + bonus 15 se arriva senza perdere vite. */
+/* M5.4: usa FJ_infoPercorso (ostacoli e monete veri del percorso del giorno)
+   e la formula esatta del gioco: distanza x50 + monete x0.5 (max20)
+   + ostacoli x15 + traguardo 15. */
 function _simulaFlyJet(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+89);
   const acc=Math.max(0.05, Math.min(0.98, amico.accuratezza||0.6));
   const TRAGUARDO=1500;
+  let nOst, nMon;
+  if(typeof window.FJ_infoPercorso==="function"){
+    const info=window.FJ_infoPercorso(seed);
+    nOst=info.nOstacoli; nMon=info.nMonete;
+  }else{
+    nOst=Math.max(1, Math.round(TRAGUARDO/26));   /* ~57 ostacoli */
+    nMon=Math.max(1, Math.round(TRAGUARDO/2.2));  /* ~680 monete */
+  }
   const arriva=rnd()<acc;
   const frazione=arriva?1:Math.min(0.95, 0.2+acc*0.3+acc*0.6*rnd());
   const metri=Math.round(TRAGUARDO*frazione);
-  const maxMonete=Math.max(1, Math.round(metri/120));
-  const monete=Math.round(maxMonete*(0.4+0.5*rnd()));
+  const ostacoliSuperati=Math.round(nOst*frazione);
+  const monete=Math.round(nMon*frazione*(0.35+0.45*rnd()));
   const vitePerse=arriva?(rnd()<0.5?0:1):Math.min(3,1+Math.floor(rnd()*3));
-  const p1=Math.round(50*frazione);
-  const p2=Math.round(20*(monete/maxMonete));
-  const p3=Math.round(15*Math.max(0,1-vitePerse/3));
-  const p4=(arriva && vitePerse===0)?15:0;
+  const punti=Math.min(50, Math.round(Math.min(1, metri/TRAGUARDO)*50))
+            + Math.min(20, Math.round(monete*0.5))
+            + Math.min(15, Math.round(ostacoliSuperati/30*15))
+            + (arriva?15:0);
   const tempo=Math.round(metri/17);
   return {
     risolto:arriva,
-    punti:Math.max(0,Math.min(100,p1+p2+p3+p4)),
-    dettaglio:arriva?("traguardo a "+metri+" m con "+monete+" monete")
-                    :("caduto a "+metri+" m, "+vitePerse+" vite perse"),
-    extra:{ metri:metri, monete:monete, vite_perse:vitePerse, durata_s:tempo,
-            causa:arriva?"":"incidente" }
+    punti:Math.max(0,Math.min(100,punti)),
+    dettaglio:arriva?("traguardo "+TRAGUARDO+" m con "+monete+" monete")
+                    :(metri+" m, "+monete+" monete, incidente"),
+    extra:{ distanza_m:metri, monete:monete, ostacoli_superati:ostacoliSuperati,
+            durata_s:tempo, vite_perse:vitePerse, causa:arriva?"":"incidente" }
   };
 }
 
-/* ---------- Popped Bubbles: caricamento on demand ---------- */
+/* ---------- Popped Bubbles ---------- */
 let _pbPromessa=null;
 function _caricaPoppedBubbles(){
   if(!_pbPromessa){
     _pbPromessa=(window.H2_AUDIO?Promise.resolve():_caricaScript("js/hurdles/audio.js"))
-      .catch(function(){ /* audio opzionale: senza audio il gioco gira lo stesso */ })
+      .catch(function(){ /* audio opzionale */ })
       .then(function(){ return _caricaScript("js/poppedbubbles/poppedbubbles.js"); });
   }
   return _pbPromessa;
 }
-
-/* ---------- Popped Bubbles: simulazione amici (M5.3) ----------
-   Stessa struttura di fine run del gioco vero: punti max 100 =
-   (scoppiate+cadute)/totali x 60 + bonus gruppo 15 + pulizia 20
-   + tempo 5 (se completata entro meta' tetto).
-   Lo schema del giorno (8 sagome compreso il "libero") viene dal
-   seed e cambia il numero di bolle: base stimata 50-90. */
+/* M5.4: usa PB_infoCampo (schema e numero di bolle veri del campo del giorno)
+   e la formula esatta del gioco. */
 function _simulaPoppedBubbles(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+101);
   const acc=Math.max(0.05, Math.min(0.98, amico.accuratezza||0.6));
-  const tot=50+Math.floor(rnd()*40);                    // bolle del campo del giorno
+  let tot, schema;
+  if(typeof window.PB_infoCampo==="function"){
+    const info=window.PB_infoCampo(seed);
+    tot=info.nBolle; schema=info.schema;
+  }else{
+    tot=50+Math.floor(rnd()*40); schema="?";
+  }
   const pulito=rnd()<acc;
   const frazione=pulito?1:Math.max(0.2, acc*(0.4+0.45*rnd()));
   const eliminate=Math.round(tot*frazione);
@@ -275,7 +279,7 @@ function _simulaPoppedBubbles(seed, amico){
     punti:p1+p2+p3+p4,
     dettaglio:pulito?("campo pulito in "+tempo+" s ("+colpi+" colpi)")
                     :(eliminate+"/"+tot+" bolle, "+tempo+" s"),
-    extra:{ bolle_scoppiate:scoppiate, bolle_totali:tot, bolle_cadute:cadute,
+    extra:{ schema:schema, bolle_scoppiate:scoppiate, bolle_totali:tot, bolle_cadute:cadute,
             colpi_sparati:colpi, gruppo_massimo:gruppo, durata_s:tempo,
             causa:pulito?"":"bolle in basso" }
   };
@@ -317,11 +321,10 @@ const REGISTRO_GIOCHI = [
     simulaAmico:function(seed, amico){ return _simulaGenerica(seed, amico); }
   },
 
-  { /* --- HURDLES: GREY-BOX (M2.1) --- */
+  { /* --- HURDLES --- */
     id:"hurdles",
     nome:S("g_hurdles_nome"), descrizione:S("g_hurdles_desc"), teaser:S("g_hurdles_teaser"),
     monta:function(contenitore, seed, fine){
-      /* Cornice dimensionata (stessa cura di Sky Streak) */
       const rapporto=320/480;
       const largh=contenitore.clientWidth||480;
       const alt=Math.round(Math.min(largh*rapporto, window.innerHeight*0.6));
@@ -337,7 +340,7 @@ const REGISTRO_GIOCHI = [
     simulaAmico:function(seed, amico){ return _simulaHurdles(seed, amico); }
   },
 
-  { /* --- FLY JET: GIOCO VERO (M4.1) --- */
+  { /* --- FLY JET --- */
     id:"flyjet",
     nome:S("g_flyjet_nome"), descrizione:S("g_flyjet_desc"), teaser:S("g_flyjet_teaser"),
     monta:function(contenitore, seed, fine){
@@ -359,7 +362,7 @@ const REGISTRO_GIOCHI = [
     simulaAmico:function(seed, amico){ return _simulaFlyJet(seed, amico); }
   },
 
-  { /* --- POPPED BUBBLES: GIOCO VERO (M5.1) --- */
+  { /* --- POPPED BUBBLES --- */
     id:"poppedbubbles",
     nome:S("g_poppedbubbles_nome"), descrizione:S("g_poppedbubbles_desc"), teaser:S("g_poppedbubbles_teaser"),
     monta:function(contenitore, seed, fine){
@@ -381,7 +384,7 @@ const REGISTRO_GIOCHI = [
     simulaAmico:function(seed, amico){ return _simulaPoppedBubbles(seed, amico); }
   },
 
-  { /* --- BRICK BREAKER: GIOCO VERO (M3.1) --- */
+  { /* --- BRICK BREAKER --- */
     id:"brickbreaker",
     nome:S("g_brickbreaker_nome"), descrizione:S("g_brickbreaker_desc"), teaser:S("g_brickbreaker_teaser"),
     monta:function(contenitore, seed, fine){
@@ -403,13 +406,11 @@ const REGISTRO_GIOCHI = [
     simulaAmico:function(seed, amico){ return _simulaBrickBreaker(seed, amico); }
   },
 
-  { /* --- SKY STREAK: GIOCO VERO (M1) --- */
+  { /* --- SKY STREAK --- */
     id:"skystreak",
     nome:S("g_skystreak_nome"), descrizione:S("g_skystreak_desc"), teaser:S("g_skystreak_teaser"),
     monta:function(contenitore, seed, fine){
       contenitore.innerHTML="";
-      /* Cornice dimensionata: il canvas 480x854 deve stare dentro la
-         carta E dentro lo schermo, altrimenti FIT trabocca. */
       var rapporto=854/480;
       var largh=contenitore.clientWidth;
       var alt=Math.round(Math.min(largh*rapporto, window.innerHeight*0.75));
