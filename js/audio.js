@@ -101,7 +101,18 @@
     _tono(587.33, 0.16, "sine", 0.16);
     _tono(783.99, 0.26, "sine", 0.14, 0.09);
   }
-
+/* SFX di gioco condivisi (M5.4) */
+  function colpo()     { _tono(220, 0.05, "square", 0.10, 0, 140); }       /* rimbalzo barra / tocco */
+  function scoppio(n)  {                                                    /* pitch sale col gruppo */
+    var f = 420 + Math.min(6, (n || 1)) * 70;
+    _tono(f, 0.07, "triangle", 0.14, 0, f * 1.8);
+  }
+  function catena()    { _tono(660, 0.05, "square", 0.08); _tono(880, 0.05, "square", 0.08, 0.05); }
+  function rimbalzo()  { _tono(520, 0.04, "sine", 0.08); }
+  function ping()      { _tono(1760, 0.12, "sine", 0.10); _tono(2637, 0.10, "sine", 0.06, 0.03); } /* metallo, oro */
+  function capsula()   { _arpeggio(659, true); }
+  function lampo()     { _rumore(0.12, 1800, 0.12); }
+  function campanella(){ _tono(1047, 0.20, "sine", 0.12); _tono(1568, 0.25, "sine", 0.08, 0.06); } /* traguardo parziale */
   /* --------------------------- SFX di Sky Streak --------------------------- */
 
   function sparo() { _tono(880, 0.08, "square", 0.09, 0, 220); }
