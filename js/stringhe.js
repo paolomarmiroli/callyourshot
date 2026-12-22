@@ -1,12 +1,17 @@
 "use strict";
 /* ============================================================
-   CallYourShot — stringhe.js (M1)
+   CallYourShot — stringhe.js (M5.4.1)
    ------------------------------------------------------------
    Strategia: IT completo ora; EN e ES arrivano dopo il gate M4.
    Regola di fallback: chiave mancante nella lingua attiva ->
    si usa l'italiano. Nessuna schermata resta mai senza testo.
    Vietato scrivere testo visibile nei file giochi.js/motore.js:
    tutto passa da S("chiave") con {variabili} per i valori dinamici.
+   ------------------------------------------------------------
+   M5.4.1: rimosse le chiavi g_brickbreaker_* DUPLICATE (la seconda
+   copia, quella vecchia dello stub, sovrascriveva la nuova e
+   mostrava ancora "Paddle, rimbalzi e un muro da demolire…");
+   aggiunta la chiave gioco_errore usata dal try/catch del motore.
    ============================================================ */
 
 const STRINGHE = {
@@ -30,6 +35,7 @@ const STRINGHE = {
     pred_no: "❌ Sbaglia",
     btn_sigilla: "Sigilla le profezie e gioca",
     gioco_sotto: "Uno schema, tre colpi: chiudilo al primo per fare 100 punti.",
+    gioco_errore: "Gioco non caricato:",
     badge_settimana: "Gioco della settimana: {g}",
     responso_titolo: "📜 Il responso",
     lbl_pt_gioco: "Punti gioco",
@@ -74,9 +80,6 @@ const STRINGHE = {
     g_poppedbubbles_nome: "Popped Bubbles",
     g_poppedbubbles_desc: "Ugo l'orango: mira col dito, doppio tap e via le bolle.",
     g_poppedbubbles_teaser: "Quante bolle resistono?",
-    g_brickbreaker_nome: "Brick Breaker",
-    g_brickbreaker_desc: "Paddle, rimbalzi e un muro da demolire con la build giusta.",
-    g_brickbreaker_teaser: "Domani cambia gioco: ti attende un muro che aspetta solo di cadere…",
     g_skystreak_nome: "Sky Streak",
     g_skystreak_desc: "Lo spara-spara a ondate: la tua scia contro il Guardiano. Punti: ondate, vite residue e bonus tattica.",
     g_skystreak_teaser: "Domani cambia gioco: ti attende una scia che taglia il cielo…",

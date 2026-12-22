@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — giochi.js (M5.4)
+   CallYourShot — giochi.js (M5.4.1)
    ------------------------------------------------------------
    CONTRATTO DI GIOCO: ogni voce rispetta questa forma.
      id                 : interno, stabile per sempre
@@ -9,6 +9,10 @@
      simulaAmico(seed, amico) -> { risolto, punti, dettaglio, extra? }
    Giochi VERI: sequenza, analogia, hurdles, skystreak,
      brickbreaker, flyjet, poppedbubbles. Nessuno stub.
+   ------------------------------------------------------------
+   M5.4.1: i loader non tentano piu' di caricare il vecchio
+   js/hurdles/audio.js (rimosso: l'audio e' unico in js/audio.js,
+   caricato da index.html prima di questo file, con alias H2_AUDIO).
    ------------------------------------------------------------
    M5.4: SIMULAZIONI SUI DATI VERI DEL CAMPO DEL GIORNO.
    brickbreaker, flyjet e poppedbubbles ora leggono i dati veri
@@ -53,7 +57,7 @@ function _montaSceltaMultipla(contenitore, domandaHTML, valori, indiceGiusto, fi
       if(v===indiceGiusto){
         chiusa=true; g.querySelectorAll(".opzione").forEach(function(x){x.disabled=true;});
         b.classList.add("corretta");
-        fine({risolto:true, punti:[0,100,70,50][colpi], dettaglio:S("chiusa_colpo",{n:colpo})});
+        fine({risolto:true, punti:[0,100,70,50][colpi], dettaglio:S("chiusa_colpo",{n:colpi})});
       }else{
         b.classList.add("sbagliata"); b.disabled=true;
         if(colpi>=3){
@@ -92,8 +96,7 @@ function _stubGiochi(id, chiNome, chiDesc, chiTeaser){
   };
 }
 
-/* ---------- Caricamento di Sky Streak on demand ---------- */
-let _stPromessa = null;
+/* ---------- caricamento di uno script (base dei loader on demand) ---------- */
 function _caricaScript(src){
   return new Promise(function(resolve, reject){
     const s=document.createElement("script");
@@ -101,6 +104,9 @@ function _caricaScript(src){
     document.head.appendChild(s);
   });
 }
+
+/* ---------- Caricamento di Sky Streak on demand ---------- */
+let _stPromessa = null;
 function _caricaSkyStreak(){
   if(!_stPromessa){
     _stPromessa = _caricaScript("js/skystreak/phaser.min.js")
@@ -153,11 +159,7 @@ function _simulaHurdles(seed, amico){
 /* ---------- Brick Breaker ---------- */
 let _bbPromessa=null;
 function _caricaBrickBreaker(){
-  if(!_bbPromessa){
-    _bbPromessa=(window.H2_AUDIO?Promise.resolve():_caricaScript("js/hurdles/audio.js"))
-      .catch(function(){ /* audio opzionale */ })
-      .then(function(){ return _caricaScript("js/brickbreaker/brickbreaker.js"); });
-  }
+  if(!_bbPromessa) _bbPromessa=_caricaScript("js/brickbreaker/brickbreaker.js");
   return _bbPromessa;
 }
 /* M5.4: usa BB_infoMuro (mattoni rompibili e 3-vite veri del muro del giorno) */
@@ -199,11 +201,7 @@ function _simulaBrickBreaker(seed, amico){
 /* ---------- Fly Jet ---------- */
 let _fjPromessa=null;
 function _caricaFlyJet(){
-  if(!_fjPromessa){
-    _fjPromessa=(window.H2_AUDIO?Promise.resolve():_caricaScript("js/hurdles/audio.js"))
-      .catch(function(){ /* audio opzionale */ })
-      .then(function(){ return _caricaScript("js/flyjet/flyjet.js"); });
-  }
+  if(!_fjPromessa) _fjPromessa=_caricaScript("js/flyjet/flyjet.js");
   return _fjPromessa;
 }
 /* M5.4: usa FJ_infoPercorso (ostacoli e monete veri del percorso del giorno)
@@ -245,11 +243,7 @@ function _simulaFlyJet(seed, amico){
 /* ---------- Popped Bubbles ---------- */
 let _pbPromessa=null;
 function _caricaPoppedBubbles(){
-  if(!_pbPromessa){
-    _pbPromessa=(window.H2_AUDIO?Promise.resolve():_caricaScript("js/hurdles/audio.js"))
-      .catch(function(){ /* audio opzionale */ })
-      .then(function(){ return _caricaScript("js/poppedbubbles/poppedbubbles.js"); });
-  }
+  if(!_pbPromessa) _pbPromessa=_caricaScript("js/poppedbubbles/poppedbubbles.js");
   return _pbPromessa;
 }
 /* M5.4: usa PB_infoCampo (schema e numero di bolle veri del campo del giorno)
@@ -330,12 +324,13 @@ const REGISTRO_GIOCHI = [
       const alt=Math.round(Math.min(largh*rapporto, window.innerHeight*0.6));
       contenitore.style.height=alt+"px";
       contenitore.style.padding="0";
-      _caricaHurdles().then(() => {
-      if (typeof window.avviaHurdles !== "function") {
-      throw new Error("[Hurdles] avviaHurdles non trovato");
-      }
-      window.avviaHurdles(seed, fine, contenitore);
-    });
+      _caricaHurdles().then(function(){
+        if (typeof window.avviaHurdles === "function") {
+          window.avviaHurdles(seed, fine, contenitore);
+        } else {
+          throw new Error("[Hurdles] avviaHurdles non trovato");
+        }
+      });
     },
     simulaAmico:function(seed, amico){ return _simulaHurdles(seed, amico); }
   },

@@ -11,6 +11,12 @@
      (bannerZona, fine): ora usano _sfx("campanella").
    - SFX: salto, monetina, atterraggio, morte, traguardo (via CYS_AUDIO).
 
+   NOTA: questo file parla con l'audio tramite window.H2_AUDIO (alias di
+   CYS_AUDIO) e con guardie: se js/audio.js non e' caricato (o ha un errore
+   di sintassi) il gioco gira comunque, semplicemente muto. L'errore che
+   blocca tutto l'audio sta in js/audio.js (SyntaxError: Unexpected token
+   "..."), non qui.
+
    NOVITA' rev.E (M5.4):
    - HUD disegnata col modulo unico CYS_HUD: fascia 22 px (metri | monetine),
      niente piu' testi a mano in alto a sinistra; indicatore audio in basso.

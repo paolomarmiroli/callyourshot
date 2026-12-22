@@ -1,7 +1,14 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/flyjet/flyjet.js
-   M4.1 v1.4 — Fly Jet (pallone aerostatico, seed deterministico)
+   M4.1 v1.4.1 — Fly Jet (pallone aerostatico, seed deterministico)
+   ----------------------------------------------------------------------------
+   NOVITA' v1.4.1 (M5.4.1):
+   - FJ_infoPercorso allineato al generatore vero: rimosse l'estrazione in
+     piu' ("gap extra") e quella in piu' sulle monete, e corretti i limiti
+     di generazione (cam + W + 280 per gli ostacoli, cam + W + 220 per le
+     monete). Ora i conteggi di ostacoli e monete coincidono con quelli
+     del percorso giocato.
    ----------------------------------------------------------------------------
    NOVITA' v1.4 (M5.4):
    - HUD unica CYS_HUD: fascia 22 px (metri | barra avanzamento | monete+avanzamento)
@@ -870,16 +877,19 @@
   }
 
   /* --------------------- dati del percorso per le simulazioni -------------- */
-  /* giochi.js la usa per la simulazione amici sui dati veri del percorso. */
+  /* giochi.js la usa per la simulazione amici sui dati veri del percorso.
+     M5.4.1: stesso ordine e stesso numero di estrazioni del generatore vero
+     (_generaOstacoliFinoA / _generaMoneteFinoA), stessi limiti di generazione. */
   window.FJ_infoPercorso = function (seed) {
     var s = (seed >>> 0);
     var rng = _mulberry32(((s) ^ 0xF1E7A2) >>> 0);
     var rngM = _mulberry32(((s) ^ 0x30FFEE) >>> 0);
     var pxPorM = FJ_CONFIG.PX_PER_M;
-    var limite = FJ_CONFIG.DISTANZA_TRAGUARDO_M * pxPorM + 400;
+    var limiteOst = FJ_CONFIG.DISTANZA_TRAGUARDO_M * pxPorM + FJ_CONFIG.LARGHEZZA + 280;
+    var limiteMon = FJ_CONFIG.DISTANZA_TRAGUARDO_M * pxPorM + FJ_CONFIG.LARGHEZZA + 220;
     var prossimoX = FJ_CONFIG.PRIMI_METRI_GENTILI * pxPorM + 320;
     var nOst = 0;
-    while (prossimoX < limite) {
+    while (prossimoX < limiteOst) {
       var dm = prossimoX / pxPorM;
       var diff = Math.min(1, dm / FJ_CONFIG.DISTANZA_TRAGUARDO_M);
       var r = rng();
@@ -887,15 +897,14 @@
       else if (r < 0.68) rng();
       else if (r < 0.90) { rng(); rng(); }
       else rng();
-      rng();                       /* gap extra */
       nOst++;
       prossimoX += 320 - diff * 60 + rng() * 140;
     }
     var moneteX = 260, nMon = 0;
-    while (moneteX < limite) {
+    while (moneteX < limiteMon) {
       if (rngM() < 0.78) {
         var n = 3 + Math.floor(rngM() * 4);
-        rngM(); rngM(); rngM();  /* baseY, arco, arco extra */
+        rngM(); rngM();                 /* baseY, arco */
         nMon += n;
       }
       moneteX += 170 + rngM() * 150;

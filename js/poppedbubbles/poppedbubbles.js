@@ -1,7 +1,19 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/poppedbubbles/poppedbubbles.js
-   M5.1 v1.3 — Popped Bubbles (bubble shooter)
+   M5.1 v1.4 — Popped Bubbles (bubble shooter)
+   ----------------------------------------------------------------------------
+   NOVITA' v1.4 (FIX SIMULAZIONI):
+   - Il campo del giorno si costruisce in un'unica funzione a livello di
+     modulo (_campoDelGiorno) che consuma il generatore con lo STESSO ordine
+     di estrazioni del gioco (comprese le estrazioni dei colori e la potatura
+     delle bolle staccate). Prima la libera _formaDelGiorno contava le bolle
+     senza estrarre i colori: con lo schema "libero" il conteggio divergeva
+     da quello vero e PB_infoCampo dava un numero sbagliato.
+   - PB_infoCampo(seed) ora restituisce esattamente {schema, nBolle} del campo
+     che si gioca (serve a giochi.js per _simulaPoppedBubbles).
+   - Spostata la nota "[H] audio ON/OFF" in basso a sinistra: si accavallava
+     con la bolla "poi" a destra.
    ----------------------------------------------------------------------------
    NOVITA' v1.1: SCHEMI DEL GIORNO (7 sagome + libero, dal seed).
    NOVITA' v1.2: LANCIO SOLO SU UGO (doppio tap sulla testa/spalle).
@@ -13,8 +25,6 @@
      bolle di sfondo che salgono, riga di pericolo pulsante quando si avvicina.
    - SUONI (js/audio.js): scoppio (altezza col gruppo), catena, colpo (Lancio),
      monetina (capsule cadute), rimbalzo (pareti).
-   - Esporta window.PB_infoCampo(seed) -> {nBolle, nBolleTotaliIx}: serve a
-     giochi.js per la simulazione amici sui dati veri del campo del giorno.
    CONTRATTO (invariato):
      window.avviaPoppedBubbles(seed, fine [, contenitore])
        fine -> { risolto, punti 0-100, dettaglio,
@@ -123,29 +133,88 @@
     return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
   }
 
-  /* ------------------------- dati del campo (per giochi.js) --------------- */
+  /* --------------------- griglia del giorno (modulo) --------------------- */
+  /* Serve sia al gioco (per costruire il campo) sia a PB_infoCampo
+     (per le simulazioni di giochi.js): una sola fonte di verita'. */
 
-  /* stessi parametri di _genera, senza tela: serve a _simulaPoppedBubbles */
-  function _formaDelGiorno(seed) {
+  function _nRigaMod(r) { return (r % 2 === 0) ? PB_CONFIG.COLONNE : PB_CONFIG.COLONNE - 1; }
+
+  function _occupataGriglia(g, r, c) {
+    if (r < 0 || r >= PB_CONFIG.RIGHE_MAX) return false;
+    if (c < 0 || c >= _nRigaMod(r)) return false;
+    return g[r][c] !== null;
+  }
+
+  function _vicinatoGriglia(g, r, c) {
+    var out = [];
+    function add(rr, cc) { if (_occupataGriglia(g, rr, cc)) out.push([rr, cc]); }
+    add(r, c - 1); add(r, c + 1);
+    if (r % 2 === 0) { add(r - 1, c - 1); add(r - 1, c); add(r + 1, c - 1); add(r + 1, c); }
+    else { add(r - 1, c); add(r - 1, c + 1); add(r + 1, c); add(r + 1, c + 1); }
+    return out;
+  }
+
+  /* toglie le bolle non collegate al soffitto: nessuna bolla "appesa" in partenza */
+  function _potaStaccateGriglia(g) {
+    var visti = {}, coda = [];
+    for (var c = 0; c < _nRigaMod(0); c++) {
+      if (g[0][c] !== null) { visti["0," + c] = true; coda.push([0, c]); }
+    }
+    while (coda.length) {
+      var cur = coda.shift(), v = _vicinatoGriglia(g, cur[0], cur[1]);
+      for (var i = 0; i < v.length; i++) {
+        var k = v[i][0] + "," + v[i][1];
+        if (visti[k]) continue;
+        visti[k] = true;
+        coda.push(v[i]);
+      }
+    }
+    for (var r = 0; r < PB_CONFIG.RIGHE_MAX; r++) {
+      for (var cc = 0; cc < _nRigaMod(r); cc++) {
+        if (g[r][cc] !== null && !visti[r + "," + cc]) g[r][cc] = null;
+      }
+    }
+  }
+
+  /* Costruisce la griglia del giorno: STESSO flusso del gioco (colori compresi),
+     cosi' il conteggio di PB_infoCampo coincide sempre con le bolle giocate. */
+  function _campoDelGiorno(seed) {
+    var RMAX = PB_CONFIG.RIGHE_MAX;
     var rng = _mulberry32(((seed >>> 0) ^ 0xB0BB1E55) >>> 0);
+    var g = [];
+    for (var r = 0; r < RMAX; r++) {
+      var fila = [];
+      for (var c = 0; c < _nRigaMod(r); c++) fila.push(null);
+      g.push(fila);
+    }
+
+    /* schema del giorno: 7 sagome + "libero", scelto dal seed */
     var forma = PB_FORME[Math.floor(rng() * PB_FORME.length)];
-    var specchia = (forma.g && rng() < 0.5);
-    function nRiga(r) { return (r % 2 === 0) ? PB_CONFIG.COLONNE : PB_CONFIG.COLONNE - 1; }
-    var tot = 0;
+    var specchia = (forma.g && rng() < 0.5) ? true : false;
+
     if (!forma.g) {
-      for (var rr = 0; rr < PB_CONFIG.RIGHE_INIZIALI; rr++)
-        for (var cc = 0; cc < nRiga(rr); cc++)
-          if (rr === 0 || rng() < 0.82) tot++;
+      /* schema libero: prime righe piene, con qualche buco */
+      for (var rr = 0; rr < PB_CONFIG.RIGHE_INIZIALI; rr++) {
+        for (var cc = 0; cc < _nRigaMod(rr); cc++) {
+          if (rr === 0 || rng() < 0.82) {
+            g[rr][cc] = Math.floor(rng() * PB_CONFIG.COLORI);
+          }
+        }
+      }
     } else {
-      for (var r2 = 0; r2 < forma.g.length && r2 < PB_CONFIG.RIGHE_MAX; r2++) {
+      for (var r2 = 0; r2 < forma.g.length && r2 < RMAX; r2++) {
         var riga = forma.g[r2];
-        for (var c2 = 0; c2 < nRiga(r2); c2++) {
-          var cc2 = specchia ? (nRiga(r2) - 1 - c2) : c2;
-          if (riga.charAt(cc2) === "#") tot++;
+        for (var c2 = 0; c2 < _nRigaMod(r2); c2++) {
+          var cc2 = specchia ? (_nRigaMod(r2) - 1 - c2) : c2;
+          if (riga.charAt(cc2) === "#") {
+            g[r2][c2] = Math.floor(rng() * PB_CONFIG.COLORI);
+          }
         }
       }
     }
-    return { nome: forma.nome, n: Math.max(1, tot) };
+
+    _potaStaccateGriglia(g);
+    return { nome: forma.nome, griglia: g };
   }
 
   /* ------------------------------ il gioco -------------------------------- */
@@ -243,59 +312,6 @@
       return -1;
     }
 
-    /* toglie le bolle non collegate al soffitto: nessuna bolla "appesa" in partenza */
-    function _potaStaccate() {
-      var visti = {}, coda = [];
-      for (var c = 0; c < _nRiga(0); c++) if (griglia[0][c] !== null) { visti["0," + c] = true; coda.push([0, c]); }
-      while (coda.length) {
-        var cur = coda.shift(), v = _vicinato(cur[0], cur[1]);
-        for (var i = 0; i < v.length; i++) {
-          var k = v[i][0] + "," + v[i][1];
-          if (visti[k]) continue; visti[k] = true; coda.push(v[i]);
-        }
-      }
-      for (var r = 0; r < RMAX; r++)
-        for (var cc = 0; cc < _nRiga(r); cc++)
-          if (griglia[r][cc] !== null && !visti[r + "," + cc]) griglia[r][cc] = null;
-    }
-
-    function _genera() {
-      var rng = _mulberry32(((seedN >>> 0) ^ 0xB0BB1E55) >>> 0);
-      griglia = [];
-      for (var r = 0; r < RMAX; r++) {
-        var fila = [];
-        for (var c = 0; c < _nRiga(r); c++) fila.push(null);
-        griglia.push(fila);
-      }
-
-      /* schema del giorno: 7 sagome + "libero", scelto dal seed */
-      var forma = PB_FORME[Math.floor(rng() * PB_FORME.length)];
-      var specchia = (forma.g && rng() < 0.5);
-
-      if (!forma.g) {
-        /* schema libero: prime righe piene, con qualche buco */
-        for (var rr = 0; rr < PB_CONFIG.RIGHE_INIZIALI; rr++) {
-          for (var cc = 0; cc < _nRiga(rr); cc++) {
-            if (rr === 0 || rng() < 0.82) {
-              griglia[rr][cc] = Math.floor(rng() * PB_CONFIG.COLORI);
-            }
-          }
-        }
-      } else {
-        for (var r2 = 0; r2 < forma.g.length && r2 < RMAX; r2++) {
-          var riga = forma.g[r2];
-          for (var c2 = 0; c2 < _nRiga(r2); c2++) {
-            var cc2 = specchia ? (_nRiga(r2) - 1 - c2) : c2;
-            if (riga.charAt(cc2) === "#") {
-              griglia[r2][c2] = Math.floor(rng() * PB_CONFIG.COLORI);
-            }
-          }
-        }
-      }
-
-      _potaStaccate();
-    }
-
     var rngCol = _mulberry32(((seedN >>> 0) ^ 0xA11CE77) >>> 0);
     function _prossimoColore() { return Math.floor(rngCol() * PB_CONFIG.COLORI); }
 
@@ -327,7 +343,8 @@
       faseMira: 0                 /* fase della mira "marciante" */
     };
 
-    _genera();
+    /* campo del giorno: stessa funzione usata da PB_infoCampo */
+    griglia = _campoDelGiorno(seedN).griglia;
     S.bolleIniziali = _contaBolle();
     S.bolla = _prossimoColore();
     S.prossima = _prossimoColore();
@@ -920,9 +937,10 @@
           "trascina per mirare \u00b7 doppio tap su Ugo per sparare", "center");
       }
 
+      /* audio in basso a sinistra (a destra c'e' la bolla "poi") */
       if (window.H2_AUDIO && typeof window.H2_AUDIO.eMuto === "function") {
-        CYS_HUD.nota(ctx, W - 8, 460,
-          window.H2_AUDIO.eMuto() ? "[H] audio OFF" : "[H] audio ON", "right");
+        CYS_HUD.nota(ctx, 8, 460,
+          window.H2_AUDIO.eMuto() ? "[H] audio OFF" : "[H] audio ON", "left");
       }
     }
 
@@ -982,8 +1000,12 @@
 
   /* --------------------- dati del campo per le simulazioni ---------------- */
   window.PB_infoCampo = function (seed) {
-    var f = _formaDelGiorno(seed);
-    return { schema: f.nome, nBolle: f.n };
+    var c = _campoDelGiorno((typeof seed === "number") ? seed : 42);
+    var n = 0;
+    for (var r = 0; r < c.griglia.length; r++)
+      for (var k = 0; k < c.griglia[r].length; k++)
+        if (c.griglia[r][k] !== null) n++;
+    return { schema: c.nome, nBolle: Math.max(1, n) };
   };
 
   window.PB_CONFIG = PB_CONFIG;
