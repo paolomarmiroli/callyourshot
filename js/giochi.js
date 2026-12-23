@@ -96,13 +96,15 @@ function _stubGiochi(id, chiNome, chiDesc, chiTeaser){
   };
 }
 
-/* ---------- caricamento di uno script (base dei loader on demand) ---------- */
-function _caricaScript(src){
-  return new Promise(function(resolve, reject){
-    const s=document.createElement("script");
-    s.src=src; s.onload=function(){resolve();}; s.onerror=function(){reject(new Error("impossibile caricare "+src));};
-    document.head.appendChild(s);
-  });
+/* ---------- Caricamento di Sky Streak on demand (v2.0: canvas 2D) ---------- */
+let _stPromessa = null;
+function _caricaSkyStreak(){
+  if(!_stPromessa){
+    _stPromessa = _assicuraAudio()
+      .then(function(){ return _caricaScript("js/skystreak/skystreak.js"); })
+      .catch(function(e){ _stPromessa=null; throw e; });
+  }
+  return _stPromessa;
 }
 
 /* ---------- AUDIO GARANTITO (M5.4.2) ----------
