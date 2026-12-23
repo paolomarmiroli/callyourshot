@@ -1,8 +1,19 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/brickbreaker/brickbreaker.js
-   M3.1 rev.D.1: HUD unico (CYS_HUD) + effetti (anelli, schegge, squash, slow-mo)
+   M3.1 rev.D.2: HUD unico (CYS_HUD) + effetti (anelli, schegge, squash, slow-mo)
                  + pacchetto grafico CYS_FX (colori, riflessi, luci, wow)
+   ----------------------------------------------------------------------------
+   NOVITA' rev.D.2 (FIX PALLINA CHE ZIGZAGA / "BALL STUCK"):
+   - _collideMattoni: dopo l'inversione di vx/vy la pallina viene ANCHE
+     spostata fuori dal mattone (uscita posizionale). Prima la posizione non
+     veniva corretta: restando sovrapposta al bordo, la collisione si ripeteva
+     a ogni frame e la direzione si ri-invertiva a raffica (zig-zag infinito).
+   - _update: rete anti-blocco. Se una pallina non cambia quota di 28 px per
+     oltre 1,2 s, la direzione viene inclinata di ±0,4 rad (incluso il caso
+     della pallina intrappolata fra due mattoni uno sopra l'altro).
+   NESSUNA modifica a _generaMuro, _pianificaCapsule, BB_infoMuro: i numeri
+   del muro del giorno restano identici.
    ----------------------------------------------------------------------------
    NOVITA' rev.D.1 (solo grafica, nessuna regola toccata):
    - FONDALE pre-renderizzato in cache: gradiente viola notte, vignetta calda,
@@ -23,8 +34,6 @@
        combo heat -> CYS_FX.calore (la vignetta la disegna CYS_FX; il vecchio
        _disegnaComboGlow resta come fallback se CYS_FX manca)
    - Il colore di fondo del canvas passa a #141127 (coerente col fondale).
-   NESSUNA modifica a _generaMuro, _pianificaCapsule, _collideMattoni (logica),
-   BB_infoMuro: i numeri delle simulazioni restano identici.
    ----------------------------------------------------------------------------
    NOVITA' rev.D (M5.4):
    - HUD disegnata col modulo unico CYS_HUD (fascia 22 px: mattoni | tempo | vite)
@@ -672,6 +681,22 @@
           _collideMattoni(b);
         }
 
+        /* rete anti-blocco (rev.D.2): se una pallina non cambia quota di 28 px
+           per oltre 1,2 s, la direzione viene inclinata di ±0,4 rad. Copre sia
+           la vibrazione dentro un mattone sia l'incastro fra due mattoni. */
+        for (var bl = 0; bl < S.palle.length; bl++) {
+          var bb = S.palle[bl];
+          if (bb._y0 == null || Math.abs(bb.y - bb._y0) > 28) {
+            bb._y0 = bb.y; bb._t0 = S.tempo;
+          } else if (S.tempo - bb._t0 > 1.2) {
+            var spp = Math.sqrt(bb.vx * bb.vx + bb.vy * bb.vy) || 1;
+            var ang2 = Math.atan2(bb.vy, bb.vx) + (Math.random() < 0.5 ? -0.4 : 0.4);
+            bb.vx = Math.cos(ang2) * spp;
+            bb.vy = Math.sin(ang2) * spp;
+            bb._y0 = bb.y; bb._t0 = S.tempo;
+          }
+        }
+
         /* nessuna pallina in campo -> si perde una vita */
         if (S.palle.length === 0) {
           S.pallinePerse++;
@@ -788,10 +813,18 @@
           if (ddx * ddx + ddy * ddy <= raggio * raggio) {
             var overlapX = raggio - Math.abs(ddx);
             var overlapY = raggio - Math.abs(ddy);
+            /* inversione + USCITA POSIZIONALE dal mattone (rev.D.2):
+               senza correzione la pallina resta sovrapposta al bordo, la
+               collisione si ripete a ogni frame e la direzione si ri-inverte
+               a raffica (zig-zag infinito). */
             if (overlapX < overlapY) {
-              b.vx = (cx < nx ? -Math.abs(b.vx) : Math.abs(b.vx));
+              var vaSX = (cx < bx + BB_CONFIG.MATTONE_W / 2);
+              b.vx = (vaSX ? -1 : 1) * Math.abs(b.vx);
+              b.x = vaSX ? bx - raggio - 0.01 : bx + BB_CONFIG.MATTONE_W + raggio + 0.01;
             } else {
-              b.vy = (cy < ny ? -Math.abs(b.vy) : Math.abs(b.vy));
+              var vaSU = (cy < by + BB_CONFIG.MATTONE_H / 2);
+              b.vy = (vaSU ? -1 : 1) * Math.abs(b.vy);
+              b.y = vaSU ? by - raggio - 0.01 : by + BB_CONFIG.MATTONE_H + raggio + 0.01;
             }
             m.flash = 0.12;
 
