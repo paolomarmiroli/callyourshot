@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — giochi.js (M5.4.1)
+   CallYourShot — giochi.js (M5.4.2)
    ------------------------------------------------------------
    CONTRATTO DI GIOCO: ogni voce rispetta questa forma.
      id                 : interno, stabile per sempre
@@ -10,25 +10,25 @@
    Giochi VERI: sequenza, analogia, hurdles, skystreak,
      brickbreaker, flyjet, poppedbubbles. Nessuno stub.
    ------------------------------------------------------------
+   M5.4.2: AUDIO GARANTITO DAI LOADER.
+   Se window.H2_AUDIO (alias di CYS_AUDIO) non esiste quando si
+   apre un gioco, il loader carica js/audio.js prima del gioco.
+   Serve a coprire il caso in cui index.html non abbia piu' la riga
+   <script src="js/audio.js"> (o punti al vecchio js/hurdles/audio.js
+   ora rimosso): prima tutti i giochi restavano muti IN SILENZIO,
+   perche' le chiamate audio sono tutte protette da guardia.
+   Caricato una volta sola: il secondo gioco lo trova gia' in memoria.
+   ------------------------------------------------------------
    M5.4.1: i loader non tentano piu' di caricare il vecchio
-   js/hurdles/audio.js (rimosso: l'audio e' unico in js/audio.js,
-   caricato da index.html prima di questo file, con alias H2_AUDIO).
+   js/hurdles/audio.js (rimosso: l'audio e' unico in js/audio.js).
    ------------------------------------------------------------
    M5.4: SIMULAZIONI SUI DATI VERI DEL CAMPO DEL GIORNO.
-   brickbreaker, flyjet e poppedbubbles ora leggono i dati veri
-   del campo del giorno esposti dai giochi stessi (stesso seed):
+   brickbreaker, flyjet e poppedbubbles leggono i dati veri del
+   campo del giorno esposti dai giochi stessi (stesso seed):
      window.BB_infoMuro(seed)     -> { rompibili, duriOro }
      window.FJ_infoPercorso(seed) -> { nOstacoli, nMonete }
      window.PB_infoCampo(seed)    -> { schema, nBolle }
-   Se l'hook non c'e' (gioco non ancora caricato) la simulazione
-   usa la stima di prima: non fallisce mai.
-   Le formule di punteggio ricalcano quelle dei giochi (Punti 0-100):
-     brickbreaker: mattoni x60 + duri 10 + capsule x3 (max15)
-                   + completato 10 + tempo 5
-     flyjet      : distanza x50 + monete x0.5 (max20)
-                   + ostacoli x15 + traguardo 15
-     poppedbubbles: bolle x60 + gruppo 15/10/5 + pulizia 20
-                   + tempo 5
+   Se l'hook non c'e' la simulazione usa la stima di prima.
    ============================================================ */
 
 function _rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};}
@@ -105,11 +105,30 @@ function _caricaScript(src){
   });
 }
 
+/* ---------- AUDIO GARANTITO (M5.4.2) ----------
+   Se il modulo audio non e' in pagina (index.html senza <script src="js/audio.js">,
+   o con il vecchio percorso js/hurdles/audio.js ora rimosso) lo carica qui,
+   una volta sola, prima di montare il gioco. Senza questo i giochi restavano
+   muti in silenzio, perche' tutte le chiamate audio sono protette da guardia. */
+let _audioPromessa = null;
+function _assicuraAudio(){
+  if (window.CYS_AUDIO || window.H2_AUDIO) return Promise.resolve();
+  if (!_audioPromessa) {
+    _audioPromessa = _caricaScript("js/audio.js")
+      .catch(function(e){
+        _audioPromessa = null;                 /* riprova al prossimo gioco */
+        console.warn("[audio] modulo audio non caricato: " + e.message);
+      });
+  }
+  return _audioPromessa;
+}
+
 /* ---------- Caricamento di Sky Streak on demand ---------- */
 let _stPromessa = null;
 function _caricaSkyStreak(){
   if(!_stPromessa){
-    _stPromessa = _caricaScript("js/skystreak/phaser.min.js")
+    _stPromessa = _assicuraAudio()
+      .then(function(){ return _caricaScript("js/skystreak/phaser.min.js"); })
       .then(function(){ return _caricaScript("js/skystreak/main.js"); })
       .catch(function(e){ _stPromessa=null; throw e; });
   }
@@ -142,27 +161,35 @@ function _simulaSkyStreak(seed, amico){
 /* ---------- Hurdles ---------- */
 let _hPromessa=null;
 function _caricaHurdles(){
-  if(!_hPromessa) _hPromessa=_caricaScript("js/hurdles/hurdles.js");
+  if(!_hPromessa) _hPromessa=_assicuraAudio().then(function(){ return _caricaScript("js/hurdles/hurdles.js"); });
   return _hPromessa;
 }
 function _simulaHurdles(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+57);
   const vittoria=rnd()<amico.accuratezza;
-  const distanza=vittoria?2000:Math.round(400+rnd()*1300);
-  const salti=vittoria?Math.round(14+rnd()*8):Math.round(3+distanza/90);
+  const distanza=vittoria?2600:Math.round(400+rnd()*1900);
+  const nOst=Math.max(1, Math.round(distanza/44));
+  const salti=vittoria?Math.round(30+rnd()*20):Math.round(4+distanza/110);
+  const ostacoli=vittoria?nOst:Math.round(nOst*0.85);
+  const monetine=Math.round(distanza/70*(0.3+0.5*rnd()));
+  const punti=Math.min(50, Math.round(distanza/2600*50))
+            + Math.min(30, ostacoli*2)
+            + (vittoria?10:0)
+            + Math.min(10, monetine);
   return { risolto:vittoria,
-    punti: vittoria?100:Math.round((distanza/2000)*60+Math.min(salti*2,30)),
+    punti:Math.max(0,Math.min(100,punti)),
     dettaglio: vittoria?("arrivato con "+salti+" salti"):("caduto al metro "+distanza),
-    extra:{ distanza_m:distanza, salti:salti, ostacoli_superati:Math.round(salti*0.9) } };
+    extra:{ distanza_m:distanza, salti:salti, ostacoli_superati:ostacoli,
+            monetine:monetine, causa:vittoria?"":"ostacolo",
+            tempo_s:Math.round(distanza/22*10)/10 } };
 }
 
 /* ---------- Brick Breaker ---------- */
 let _bbPromessa=null;
 function _caricaBrickBreaker(){
-  if(!_bbPromessa) _bbPromessa=_caricaScript("js/brickbreaker/brickbreaker.js");
+  if(!_bbPromessa) _bbPromessa=_assicuraAudio().then(function(){ return _caricaScript("js/brickbreaker/brickbreaker.js"); });
   return _bbPromessa;
 }
-/* M5.4: usa BB_infoMuro (mattoni rompibili e 3-vite veri del muro del giorno) */
 function _simulaBrickBreaker(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+73);
   const acc=Math.max(0.05, Math.min(0.98, amico.accuratezza||0.6));
@@ -179,7 +206,6 @@ function _simulaBrickBreaker(seed, amico){
   const capsule=Math.min(5, Math.floor((rotti/14)*(0.5+0.8*rnd())));
   const duriRotti=completa && rnd()<0.55 ? duriOro : Math.floor(duriOro*Math.min(1, frazione*0.5));
   const tempo=completa?Math.round(90+90*rnd()):Math.round(60+120*rnd());
-  /* specchio della formula del gioco (rev.D) */
   const punti=Math.min(60, Math.round(rotti/Math.max(1,base)*60))
             + (duriRotti>=duriOro?10:0)
             + Math.min(15, capsule*3)
@@ -201,12 +227,9 @@ function _simulaBrickBreaker(seed, amico){
 /* ---------- Fly Jet ---------- */
 let _fjPromessa=null;
 function _caricaFlyJet(){
-  if(!_fjPromessa) _fjPromessa=_caricaScript("js/flyjet/flyjet.js");
+  if(!_fjPromessa) _fjPromessa=_assicuraAudio().then(function(){ return _caricaScript("js/flyjet/flyjet.js"); });
   return _fjPromessa;
 }
-/* M5.4: usa FJ_infoPercorso (ostacoli e monete veri del percorso del giorno)
-   e la formula esatta del gioco: distanza x50 + monete x0.5 (max20)
-   + ostacoli x15 + traguardo 15. */
 function _simulaFlyJet(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+89);
   const acc=Math.max(0.05, Math.min(0.98, amico.accuratezza||0.6));
@@ -216,8 +239,8 @@ function _simulaFlyJet(seed, amico){
     const info=window.FJ_infoPercorso(seed);
     nOst=info.nOstacoli; nMon=info.nMonete;
   }else{
-    nOst=Math.max(1, Math.round(TRAGUARDO/26));   /* ~57 ostacoli */
-    nMon=Math.max(1, Math.round(TRAGUARDO/2.2));  /* ~680 monete */
+    nOst=Math.max(1, Math.round(TRAGUARDO/26));
+    nMon=Math.max(1, Math.round(TRAGUARDO/2.2));
   }
   const arriva=rnd()<acc;
   const frazione=arriva?1:Math.min(0.95, 0.2+acc*0.3+acc*0.6*rnd());
@@ -243,11 +266,9 @@ function _simulaFlyJet(seed, amico){
 /* ---------- Popped Bubbles ---------- */
 let _pbPromessa=null;
 function _caricaPoppedBubbles(){
-  if(!_pbPromessa) _pbPromessa=_caricaScript("js/poppedbubbles/poppedbubbles.js");
+  if(!_pbPromessa) _pbPromessa=_assicuraAudio().then(function(){ return _caricaScript("js/poppedbubbles/poppedbubbles.js"); });
   return _pbPromessa;
 }
-/* M5.4: usa PB_infoCampo (schema e numero di bolle veri del campo del giorno)
-   e la formula esatta del gioco. */
 function _simulaPoppedBubbles(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+101);
   const acc=Math.max(0.05, Math.min(0.98, amico.accuratezza||0.6));
