@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — giochi.js (M5.4.2)
+   CallYourShot — giochi.js (M5.4.3)
    ------------------------------------------------------------
    CONTRATTO DI GIOCO: ogni voce rispetta questa forma.
      id                 : interno, stabile per sempre
@@ -10,13 +10,21 @@
    Giochi VERI: sequenza, analogia, hurdles, skystreak,
      brickbreaker, flyjet, poppedbubbles. Nessuno stub.
    ------------------------------------------------------------
+   M5.4.3: SKY STREAK v2.0 — CANVAS 2D, NIENTE PHASER.
+   - _caricaSkyStreak non carica piu' js/skystreak/phaser.min.js
+     (il file si puo' eliminare dal progetto).
+   - monta di Sky Streak: passa il contenitore al gioco
+     (avviaSkyStreak(seed, fine, contenitore)) e lascia che sia
+     il gioco a dimensionare il canvas (height:"auto").
+   - _simulaSkyStreak: chiavi tattica allineate al gioco
+     (giriStretti, fuocoPesante, ventaglio, perforante) e bonus
+     con la stessa regola reale (10 sulla sfidante del giorno,
+     5 sulle altre). La sfidante e' la quarta estrazione di
+     rng(seed+777), come nel gioco.
+   ------------------------------------------------------------
    M5.4.2: AUDIO GARANTITO DAI LOADER.
    Se window.H2_AUDIO (alias di CYS_AUDIO) non esiste quando si
    apre un gioco, il loader carica js/audio.js prima del gioco.
-   Serve a coprire il caso in cui index.html non abbia piu' la riga
-   <script src="js/audio.js"> (o punti al vecchio js/hurdles/audio.js
-   ora rimosso): prima tutti i giochi restavano muti IN SILENZIO,
-   perche' le chiamate audio sono tutte protette da guardia.
    Caricato una volta sola: il secondo gioco lo trova gia' in memoria.
    ------------------------------------------------------------
    M5.4.1: i loader non tentano piu' di caricare il vecchio
@@ -96,15 +104,13 @@ function _stubGiochi(id, chiNome, chiDesc, chiTeaser){
   };
 }
 
-/* ---------- Caricamento di Sky Streak on demand (v2.0: canvas 2D) ---------- */
-let _stPromessa = null;
-function _caricaSkyStreak(){
-  if(!_stPromessa){
-    _stPromessa = _assicuraAudio()
-      .then(function(){ return _caricaScript("js/skystreak/skystreak.js"); })
-      .catch(function(e){ _stPromessa=null; throw e; });
-  }
-  return _stPromessa;
+/* ---------- caricamento di uno script (base dei loader on demand) ---------- */
+function _caricaScript(src){
+  return new Promise(function(resolve, reject){
+    const s=document.createElement("script");
+    s.src=src; s.onload=function(){resolve();}; s.onerror=function(){reject(new Error("impossibile caricare "+src));};
+    document.head.appendChild(s);
+  });
 }
 
 /* ---------- AUDIO GARANTITO (M5.4.2) ----------
@@ -125,28 +131,34 @@ function _assicuraAudio(){
   return _audioPromessa;
 }
 
-/* ---------- Caricamento di Sky Streak on demand ---------- */
+/* ---------- Caricamento di Sky Streak on demand (v2.0: canvas 2D) ----------
+   Niente Phaser: un solo script. js/skystreak/phaser.min.js puo' essere
+   rimosso dal progetto. */
 let _stPromessa = null;
 function _caricaSkyStreak(){
   if(!_stPromessa){
     _stPromessa = _assicuraAudio()
-      .then(function(){ return _caricaScript("js/skystreak/phaser.min.js"); })
       .then(function(){ return _caricaScript("js/skystreak/skystreak.js"); })
       .catch(function(e){ _stPromessa=null; throw e; });
   }
   return _stPromessa;
 }
 
-/* ---------- Sky Streak: simulazione amici ---------- */
+/* ---------- Sky Streak: simulazione amici (v2.0, 4 tattiche) ---------- */
 function _simulaSkyStreak(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+31);
+  const TATTICHE=["giriStretti","fuocoPesante","ventaglio","perforante"];
   const risolto=rnd()<amico.accuratezza;
-  const pesante=rnd()<0.85;
-  const tattica=pesante?"pesante":"stretti";
+  const tattica=TATTICHE[Math.floor(rnd()*TATTICHE.length)];
+  /* sfidante del giorno: quarta estrazione di rng(seed+777), come nel gioco
+     (grafico: palette, ampiezzaDrone, velocitaKamikaze -> poi la sfidante) */
+  const rv=_rng(seed+777);
+  rv(); rv(); rv();
+  const sfidante=TATTICHE[Math.floor(rv()*TATTICHE.length)];
   let vite, ondata, dettaglio;
   if(risolto){
     ondata=40;
-    vite=pesante?(rnd()<0.6?3:2):(rnd()<0.5?1:2);
+    vite=rnd()<0.5?3:2;
     dettaglio=S("g_st_sim_v",{v:vite});
   }else{
     ondata=5+Math.floor(rnd()*30);
@@ -155,9 +167,9 @@ function _simulaSkyStreak(seed, amico){
   }
   const daOndata=Math.round((ondata/40)*60);
   const daVite=vite*10;
-  const bonus=risolto?(pesante?5:10):0;
+  const bonus=risolto?(tattica===sfidante?10:5):0;
   return { risolto:risolto, punti:daOndata+daVite+bonus, dettaglio:dettaglio,
-           extra:{ tattica:tattica, vite:vite, ondata:ondata } };
+           extra:{ tattica:tattica, tatticaSfidante:sfidante, vite:vite, ondata:ondata } };
 }
 
 /* ---------- Hurdles ---------- */
@@ -424,22 +436,19 @@ const REGISTRO_GIOCHI = [
     simulaAmico:function(seed, amico){ return _simulaBrickBreaker(seed, amico); }
   },
 
-  { /* --- SKY STREAK --- */
+  { /* --- SKY STREAK (v2.0: canvas 2D, niente Phaser) --- */
     id:"skystreak",
     nome:S("g_skystreak_nome"), descrizione:S("g_skystreak_desc"), teaser:S("g_skystreak_teaser"),
     monta:function(contenitore, seed, fine){
       contenitore.innerHTML="";
-      var rapporto=854/480;
-      var largh=contenitore.clientWidth;
-      var alt=Math.round(Math.min(largh*rapporto, window.innerHeight*0.75));
-      contenitore.style.height=alt+"px";
       contenitore.style.padding="0";
+      contenitore.style.height="auto";
       const attesa=document.createElement("div"); attesa.className="stub";
       attesa.textContent=S("g_st_caricamento");
       contenitore.appendChild(attesa);
       _caricaSkyStreak().then(function(){
         if(typeof window.avviaSkyStreak==="function"){
-          window.avviaSkyStreak(seed, fine);
+          window.avviaSkyStreak(seed, fine, contenitore);
         }else{
           attesa.textContent="[Sky Streak] avviaSkyStreak non trovato: verificare js/skystreak/skystreak.js";
         }
