@@ -359,7 +359,7 @@
       S.dottrina = d;
       S.fase = "gioco";
       S.fireCd = 0;
-      S.ondaCd = CONFIG.frequenzaOnda;
+      S.ondaCd = CONFIG.frequenzaOnda / 1000;
       a("avvia");
       a("musicaSpazio");
     }
