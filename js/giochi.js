@@ -129,7 +129,7 @@ function _caricaSkyStreak(){
   if(!_stPromessa){
     _stPromessa = _assicuraAudio()
       .then(function(){ return _caricaScript("js/skystreak/phaser.min.js"); })
-      .then(function(){ return _caricaScript("js/skystreak/main.js"); })
+      .then(function(){ return _caricaScript("js/skystreak/skystreak.js"); })
       .catch(function(e){ _stPromessa=null; throw e; });
   }
   return _stPromessa;
@@ -439,7 +439,7 @@ const REGISTRO_GIOCHI = [
         if(typeof window.avviaSkyStreak==="function"){
           window.avviaSkyStreak(seed, fine);
         }else{
-          attesa.textContent="[Sky Streak] avviaSkyStreak non trovato: verificare js/skystreak/main.js";
+          attesa.textContent="[Sky Streak] avviaSkyStreak non trovato: verificare js/skystreak/skystreak.js";
         }
       }).catch(function(e){
         attesa.textContent="[Sky Streak] errore di caricamento: "+e.message;
