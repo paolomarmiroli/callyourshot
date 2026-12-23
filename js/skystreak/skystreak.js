@@ -263,7 +263,7 @@
         drag: false, offX: 0, offY: 0,
         invuln: 0,
         fireCd: 0,
-        ondaCd: CONFIG.frequenzaOnda,
+        ondaCd: CONFIG.frequenzaOnda / 1000,
         shake: 0,
         recordPrecedente: leggiRecord(),
         nuovaFine: false,
