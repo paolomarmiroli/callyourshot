@@ -95,7 +95,7 @@
   <!-- SCHERMATA: GIOCO -->
   <div id="s-gioco" class="schermo">
     <h2 id="titolo-gioco-run"></h2>
-    <p class="sotto" data-str="gioco_sotto">Uno schema, tre colpi: chiudilo al primo per fare 100 punti.</p>
+    <p class="sotto" id="sotto-gioco"></p>
     <div class="carta" id="corpo-gioco"></div>
   </div>
 
@@ -120,6 +120,8 @@
   </div>
 
 </div>
+<!-- ORDINE OBBLIGATORIO: audio e hud PRIMA di giochi, stringhe PRIMA di giochi (S()),
+     motore per ultimo (usa REGISTRO_GIOCHI). -->
 <script src="js/audio.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/stringhe.js"></script>
