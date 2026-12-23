@@ -1,7 +1,21 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/poppedbubbles/poppedbubbles.js
-   M5.1 v1.4 — Popped Bubbles (bubble shooter)
+   M5.1 v1.4.1 — Popped Bubbles (bubble shooter)
+   ----------------------------------------------------------------------------
+   NOVITA' v1.4.1 (solo grafica, nessuna regola toccata):
+   - FONDALE pre-renderizzato in cache: notte blu (#0a1626 -> #16213a) con
+     vignetta; lucciole che brillano; bolle di sfondo con riflesso in alto a
+     sinistra; velo di luce sotto la fascia HUD.
+   - BOLLE IRIDESCENTI via CYS_FX.bolla (gradiente radiale a tre stop, arco di
+     riflesso bianco, puntino speculare). Se js/effetti.js non c'e', resta la
+     bolla piatta di prima.
+   - EVENTI via CYS_FX (ponte _fx, sicuro anche senza modulo):
+       gruppo scoppiato -> ripple + pop
+       gruppo >= 5      -> flash 0.04 + pulse
+   - Colore di base del canvas #0a1626.
+   NESSUNA modifica a _campoDelGiorno, _potaStaccateGriglia, _genera*,
+   PB_infoCampo: il campo del giorno e i conteggi restano identici.
    ----------------------------------------------------------------------------
    NOVITA' v1.4 (FIX SIMULAZIONI):
    - Il campo del giorno si costruisce in un'unica funzione a livello di
@@ -59,6 +73,9 @@
 
   /* 4 colori (i primi 4 della lista), vivaci sul fondo scuro */
   var COLORI = ["#ff5a8a", "#4fc3f7", "#ffd166", "#8bd450", "#b388ff"];
+
+  /* hue di ogni colore: serve all'iridescenza di CYS_FX.bolla */
+  var PB_HUE = { "#ff5a8a": 340, "#4fc3f7": 197, "#ffd166": 45, "#8bd450": 100, "#b388ff": 262 };
 
   /* ------------------------ schemi del muro (7 + libero) ------------------ */
   var PB_FORME = [
@@ -131,6 +148,17 @@
   }
   function _ora() {
     return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+  }
+
+  /* ponte verso js/effetti.js: se manca, il gioco funziona come prima */
+  function _fx(nome, a, b, c, d) {
+    if (!window.CYS_FX) return;
+    var f = window.CYS_FX[nome];
+    if (typeof f !== "function") return;
+    try {
+      if (nome === "calore" || nome === "flash") f(a, b);
+      else f(a, b, c, d);
+    } catch (e) { /* effetti non critici */ }
   }
 
   /* --------------------- griglia del giorno (modulo) --------------------- */
@@ -247,7 +275,7 @@
     canvas.style.display = "block";
     canvas.style.margin = "0 auto";
     canvas.style.touchAction = "none";
-    canvas.style.background = "#141126";
+    canvas.style.background = "#0a1626";
     canvas.style.borderRadius = "12px";
     contenitore.innerHTML = "";
     contenitore.appendChild(canvas);
@@ -610,6 +638,12 @@
         _etichetta(_cx(r, c), _cy(r) - 10, "+" + gruppo.length);
         S.shake = 0.1;
         _sfx("scoppio", gruppo.length);
+        _fx("ripple", _cx(r, c), _cy(r), COLORI[col]);
+        _fx("pop", _cx(r, c), _cy(r), Math.min(14, gruppo.length * 2), COLORI[col]);
+        if (gruppo.length >= 5) {
+          _fx("flash", 0.04, 120);
+          _fx("pulse", 1.02, 160);
+        }
         if (gruppo.length >= 5) _sfx("catena");
         _staccaCadenti();
       }
@@ -699,31 +733,62 @@
 
     /* ------------------------------ disegno ------------------------------- */
 
+    var _fondPB = null;
     function _disegnaSfondo() {
-      var g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, "#141126");
-      g.addColorStop(0.6, "#1c1736");
-      g.addColorStop(1, "#241a45");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
+      if (!_fondPB) {
+        _fondPB = document.createElement("canvas");
+        _fondPB.width = W; _fondPB.height = H;
+        var fg = _fondPB.getContext("2d");
+        var g = fg.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, "#0a1626");
+        g.addColorStop(0.55, "#101c2e");
+        g.addColorStop(1, "#16213a");
+        fg.fillStyle = g; fg.fillRect(0, 0, W, H);
+        var v = fg.createRadialGradient(W / 2, H * 0.45, 80, W / 2, H * 0.45, 330);
+        v.addColorStop(0, "rgba(0,0,0,0)");
+        v.addColorStop(1, "rgba(0,0,0,0.45)");
+        fg.fillStyle = v; fg.fillRect(0, 0, W, H);
+      }
+      ctx.drawImage(_fondPB, 0, 0);
 
-      ctx.fillStyle = "rgba(255,255,255,0.35)";
+      /* lucciole che brillano (prima erano stelle fisse) */
+      var t = S.tempo;
       for (var i = 0; i < 30; i++) {
         var sx = ((i * 97 + 31) % 1000) / 1000 * W;
         var sy = ((i * 57 + 13) % 1000) / 1000 * (H * 0.7);
+        var tw = 0.16 + 0.30 * (0.5 + 0.5 * Math.sin(t * 1.7 + i * 1.3));
+        ctx.fillStyle = "rgba(200,190,255," + tw.toFixed(2) + ")";
         ctx.fillRect(sx, sy, 1.5, 1.5);
       }
 
-      /* bolle di sfondo che salgono lentamente */
+      /* bolle di sfondo che salgono, con riflesso in alto a sinistra */
       for (var k = 0; k < S.sfondoBolle.length; k++) {
         var b = S.sfondoBolle[k];
         ctx.strokeStyle = "rgba(200,190,255," + b.a.toFixed(2) + ")";
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "rgba(255,255,255," + Math.min(0.5, b.a * 1.6).toFixed(2) + ")";
+        ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(1, b.r - 1), Math.PI * 1.1, Math.PI * 1.5); ctx.stroke();
       }
+
+      /* velo di luce sotto la HUD, come un soffitto di vetro */
+      var cg = ctx.createLinearGradient(0, PB_CONFIG.TOP_Y, 0, PB_CONFIG.TOP_Y + 16);
+      cg.addColorStop(0, "rgba(255,255,255,0.10)");
+      cg.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = cg;
+      ctx.fillRect(PB_CONFIG.MARGINE_SX, PB_CONFIG.TOP_Y,
+                   PB_CONFIG.MARGINE_DX - PB_CONFIG.MARGINE_SX, 16);
     }
 
     function _disegnaBolla(x, y, colore, r) {
+      var hue = PB_HUE[colore];
+      if (window.CYS_FX && hue != null) {
+        /* bolla iridescente: schiarita in alto a sinistra, tinta piena,
+           bordo scuro in basso a destra, arco di riflesso e puntino speculare */
+        CYS_FX.bolla(ctx, x, y, r, hue, 78, 55);
+        return;
+      }
+      /* fallback: bolla piatta (come prima) */
       ctx.fillStyle = colore;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "rgba(255,255,255,0.35)";
