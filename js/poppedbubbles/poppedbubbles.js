@@ -1,7 +1,18 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/poppedbubbles/poppedbubbles.js
-   M5.1 v1.4.1 — Popped Bubbles (bubble shooter)
+   M5.1 v1.4.2 — Popped Bubbles (bubble shooter)
+   ----------------------------------------------------------------------------
+   NOVITA' v1.4.2 (FIX BLOCCO DOPO IL PRIMO LANCIO):
+   - _disegnaBolla protetta: se CYS_FX.bolla manca o lancia un'eccezione,
+     si torna alla bolla piatta senza interrompere il frame.
+   - _frame protetta da try/catch: un errore in qualunque funzione di disegno
+     non uccide piu' il ciclo di gioco (prima la griglia restava ferma e Ugo
+     spariva perche' il requestAnimationFrame non veniva piu' richiamato).
+     L'errore viene stampato una sola volta in console come
+     "[Popped Bubbles] errore nel frame: ..." e lo stato torna a "mira".
+   - Raggio di disegno minimo: niente bolle con raggio <= 0.5 (scala 0 negli
+     scoppi elastici).
    ----------------------------------------------------------------------------
    NOVITA' v1.4.1 (solo grafica, nessuna regola toccata):
    - FONDALE pre-renderizzato in cache: notte blu (#0a1626 -> #16213a) con
@@ -780,15 +791,15 @@
                    PB_CONFIG.MARGINE_DX - PB_CONFIG.MARGINE_SX, 16);
     }
 
+    /* Bolla: iridescente via CYS_FX, con ripiego sul disegno piatto.
+       La chiamata al modulo esterno e' protetta: se fallisce, il frame vive. */
     function _disegnaBolla(x, y, colore, r) {
+      if (!(r > 0.5)) return;
       var hue = PB_HUE[colore];
-      if (window.CYS_FX && hue != null) {
-        /* bolla iridescente: schiarita in alto a sinistra, tinta piena,
-           bordo scuro in basso a destra, arco di riflesso e puntino speculare */
-        CYS_FX.bolla(ctx, x, y, r, hue, 78, 55);
-        return;
+      if (window.CYS_FX && typeof CYS_FX.bolla === "function" && hue != null) {
+        try { CYS_FX.bolla(ctx, x, y, r, hue, 78, 55); return; }
+        catch (e) { /* si prosegue col disegno piatto */ }
       }
-      /* fallback: bolla piatta (come prima) */
       ctx.fillStyle = colore;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "rgba(255,255,255,0.35)";
@@ -1031,31 +1042,44 @@
 
     /* ------------------------------- loop --------------------------------- */
 
+    var _erroreSegnalato = false;
     var _ultimo = 0, _rafId = 0;
     function _frame(ts) {
       if (!_ultimo) _ultimo = ts;
       var dt = Math.min(0.033, (ts - _ultimo) / 1000);
       _ultimo = ts;
 
-      _update(dt);
-
       var sh = S.shake > 0 ? S.shake * 40 : 0;
-      ctx.save();
-      if (sh > 0) ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
 
-      _disegnaSfondo();
-      _disegnaGriglia();
-      _disegnaScoppi();
-      _disegnaCadenti();
-      _disegnaMira();
-      _disegnaOrango();
-      _disegnaBollaInVolo();
-      _disegnaProssima();
-      _disegnaEffetti();
-      _disegnaHUD();
-      ctx.restore();
+      try {
+        _update(dt);
 
-      if (S.finita) _disegnaOverlay(S.esito === "pulito");
+        ctx.save();
+        if (sh > 0) ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
+        _disegnaSfondo();
+        _disegnaGriglia();
+        _disegnaScoppi();
+        _disegnaCadenti();
+        _disegnaMira();
+        _disegnaOrango();
+        _disegnaBollaInVolo();
+        _disegnaProssima();
+        _disegnaEffetti();
+        _disegnaHUD();
+        ctx.restore();
+        if (S.finita) _disegnaOverlay(S.esito === "pulito");
+      } catch (e) {
+        /* una grafica che fallisce non deve fermare la partita:
+           il ciclo continua, lo stato torna a "mira" e l'errore
+           viene segnalato una sola volta in console. */
+        if (!_erroreSegnalato) {
+          _erroreSegnalato = true;
+          try { console.error("[Popped Bubbles] errore nel frame:", e); } catch (e2) {}
+        }
+        try { ctx.restore(); } catch (e3) {}
+        S.proiettile = null;
+        if (S.stato === "volo") S.stato = "mira";
+      }
 
       if (!S.finita) _rafId = requestAnimationFrame(_frame);
     }
