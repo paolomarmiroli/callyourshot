@@ -1,7 +1,22 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/hurdles/hurdles.js
-   M2.3 rev.E.1: HUD unico (CYS_HUD) + audio completo (tema "prato" -> "deserto")
+   M2.3 rev.E.2: HUD unico (CYS_HUD) + audio completo (tema "prato" -> "deserto")
+                 + pacchetto grafico CYS_FX (colori, riflessi, luci, wow)
+   ----------------------------------------------------------------------------
+   NOVITA' rev.E.2 (solo grafica, nessuna regola toccata):
+   - FONDALE ridisegnato: cielo in gradiente (profondo in alto, chiaro
+     all'orizzonte), sole con alone a due raggi e puntino speculare, nuvole a
+     due strati, colline in parallasse, terreno in gradiente con cresta
+     luminosa e vignetta leggera.
+   - MONETA: alone morbido, corpo con gradiente metallico, bordo invariato.
+   - CHIOMA ALBERI e CACTUS: luce in alto a sinistra / sul fianco sinistro.
+   - EVENTI via CYS_FX (ponte _fx, sicuro anche senza js/effetti.js):
+     cambio zona -> ripple + pulse + flash; ultimi 400 m -> ripple + pulse;
+     monetina -> ripple; atterraggio -> ripple di polvere; fine -> pulse se
+     risolto, flash + shake se morto.
+   NESSUNA modifica a _generaTracciato, _generaMonete, _velocitaMS,
+   H2_infoTracciato: i numeri del tracciato restano identici.
    ----------------------------------------------------------------------------
    NOVITA' rev.E.1 (FIX AUDIO):
    - MUSICA: il tema "prato" parte al primo tocco (_musicaInizio, una volta
@@ -69,6 +84,17 @@
   function _velocitaMS(metro) {
     var p = _clamp(metro / H2_CONFIG.TRAGUARDO_M, 0, 1);
     return H2_CONFIG.VEL_BASE_MS * (1 + (H2_CONFIG.RAMPA_MAX - 1) * p);
+  }
+
+  /* ponte verso js/effetti.js: se manca, il gioco funziona come prima */
+  function _fx(nome, a, b, c, d) {
+    if (!window.CYS_FX) return;
+    var f = window.CYS_FX[nome];
+    if (typeof f !== "function") return;
+    try {
+      if (nome === "flash" || nome === "calore") f(a, b);
+      else f(a, b, c, d);
+    } catch (e) { /* effetti non critici */ }
   }
 
   function _generaTracciato(seed) {
@@ -231,6 +257,9 @@
       ctx.fill();
       ctx.fillStyle = "rgba(122,143,92,0.55)";
       ctx.beginPath(); ctx.arc(bx + 14, T - 42 + vento, 7, 0, Math.PI * 2); ctx.fill();
+      /* luce in alto a sinistra sulla chioma */
+      ctx.fillStyle = "rgba(180,214,140,0.45)";
+      ctx.beginPath(); ctx.arc(bx + 7, T - 44 + vento, 4.5, 0, Math.PI * 2); ctx.fill();
     }
   }
 
@@ -249,6 +278,9 @@
       ctx.moveTo(bx + 9, T - 40); ctx.lineTo(bx + 10, T - 36);
       ctx.moveTo(bx + 9, T - 28); ctx.lineTo(bx + 10, T - 24);
       ctx.stroke();
+      /* luce verticale sul fianco sinistro */
+      ctx.fillStyle = "rgba(160,196,120,0.40)";
+      ctx.fillRect(bx + 6, T - 46, 2, 46);
     }
   }
 
@@ -556,8 +588,8 @@
     function _chiudi(risolto) {
       if (S.finita) return;
       S.finita = true;
-      if (risolto) { _spawnConfetti(); _sfx("traguardo"); }
-      else _sfx("morte");
+      if (risolto) { _spawnConfetti(); _sfx("traguardo"); _fx("pulse", 1.04, 320); }
+      else { _sfx("morte"); _fx("flash", 0.12, 160); _fx("shake", 3); }
       if (window.H2_AUDIO && window.H2_AUDIO.ferma) {
         setTimeout(function () { try { window.H2_AUDIO.ferma(); } catch (e) {} }, 2500);
       }
@@ -607,6 +639,7 @@
           S.squash = 1.25;
           _spawnPolvere(6, H2_CONFIG.OTTO_X + 10, S.yTerreno);
           _sfx("atterraggio");
+          _fx("ripple", H2_CONFIG.OTTO_X + 10, S.yTerreno, "#E8D9B0");
         }
       } else {
         var buca = _dentroBuca();
@@ -673,12 +706,17 @@
         S.bannerMs = H2_CONFIG.DURATA_BANNER_MS / 1000;
         if (window.H2_AUDIO && window.H2_AUDIO.zona) window.H2_AUDIO.zona("deserto");
         _sfx("campanella");                    /* rev.E.1: al posto di bannerZona() */
+        _fx("ripple", H2_CONFIG.LARGHEZZA / 2, 120, "#FFE08A");
+        _fx("pulse", 1.02, 200);
+        _fx("flash", 0.05, 300);
       }
       if (S.bannerMs > 0) S.bannerMs -= dt;
 
       if (S.metro > 2200 && !S._ticTac) {
         S._ticTac = true;
         _sfx("campanella");                    /* rev.E.1: ultimi 400 m, al posto di fine() */
+        _fx("ripple", H2_CONFIG.LARGHEZZA / 2, 120, "#FFE08A");
+        _fx("pulse", 1.02, 200);
       }
 
       if (S.metro >= H2_CONFIG.TRAGUARDO_M) { _chiudi(true); return; }
@@ -716,6 +754,7 @@
           _spawnScintille(mx, my);
           S.anelli.push({ x: mx, y: my, r: 6, vita: 0.22 });   /* rev.E */
           _sfx("monetina");
+          _fx("ripple", mx, my, "#ffd166");
         }
       }
 
@@ -755,29 +794,42 @@
     }
 
     function _disegnaSfondo() {
-      var T = H2_CONFIG.TERRENO_Y;
+      var T = H2_CONFIG.TERRENO_Y, L = H2_CONFIG.LARGHEZZA, A = H2_CONFIG.ALTEZZA;
       var f = _fattoreDeserto();
-      var cielo  = _col([176, 200, 210], [214, 190, 150], f);
-      var terra  = _col([112, 128, 84],  [190, 155, 100], f);
-      var collina = _col([134, 148, 108], [200, 172, 122], f);
-      var foschia = _col([168, 188, 198], [216, 196, 158], f);
+      var cieloTop   = _col([150, 196, 226], [246, 216, 168], f);
+      var cieloBot   = _col([214, 236, 246], [255, 240, 206], f);
+      var terra      = _col([112, 128, 84],  [190, 155, 100], f);
+      var terraScura = _col([86, 100, 64],   [156, 124, 78],  f);
+      var collina    = _col([134, 148, 108], [200, 172, 122], f);
+      var foschia    = _col([168, 188, 198], [216, 196, 158], f);
 
-      ctx.fillStyle = cielo;
-      ctx.fillRect(0, 0, H2_CONFIG.LARGHEZZA, T);
+      /* cielo in gradiente: profondo in alto, chiaro all'orizzonte */
+      var gs = ctx.createLinearGradient(0, 0, 0, T);
+      gs.addColorStop(0, cieloTop);
+      gs.addColorStop(1, cieloBot);
+      ctx.fillStyle = gs;
+      ctx.fillRect(0, 0, L, T);
 
-      ctx.fillStyle = "rgba(240,228,190,0.9)";
-      ctx.beginPath(); ctx.arc(264, 58, 15, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(240,228,190,0.25)";
-      ctx.beginPath(); ctx.arc(264, 58, 24, 0, Math.PI * 2); ctx.fill();
+      /* sole con alone a due raggi */
+      var sx = 264, sy = 58;
+      var halo = ctx.createRadialGradient(sx, sy, 6, sx, sy, 54);
+      halo.addColorStop(0, "rgba(255,246,214,0.55)");
+      halo.addColorStop(1, "rgba(255,246,214,0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(sx, sy, 54, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,250,232,0.95)";
+      ctx.beginPath(); ctx.arc(sx, sy, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.beginPath(); ctx.arc(sx - 4, sy - 4, 6, 0, Math.PI * 2); ctx.fill();
 
-      ctx.fillStyle = "rgba(235,238,238,0.7)";
+      /* nuvole a due strati */
       for (var n = 0; n < 3; n++) {
-        var nx = ((H2_CONFIG.LARGHEZZA + 200) - (S.metro * (2 + n) % (H2_CONFIG.LARGHEZZA + 200))) %
-                 (H2_CONFIG.LARGHEZZA + 200) - 100;
+        var nx = ((L + 200) - (S.metro * (2 + n) % (L + 200))) % (L + 200) - 100;
         var ny = 80 + n * 42 + (n % 2) * 14;
-        ctx.beginPath();
-        ctx.ellipse(nx, ny, 26 + n * 5, 6, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.72)";
+        ctx.beginPath(); ctx.ellipse(nx, ny, 26 + n * 5, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.30)";
+        ctx.beginPath(); ctx.ellipse(nx, ny + 5, 30 + n * 5, 5, 0, 0, Math.PI * 2); ctx.fill();
       }
 
       for (var h = 1; h >= 0; h--) {
@@ -785,22 +837,30 @@
         var offset = (S.metro * H2_CONFIG.PXm * (0.2 + h * 0.15)) % 160;
         ctx.beginPath();
         ctx.moveTo(0, T);
-        for (var px = -offset; px < H2_CONFIG.LARGHEZZA + 40; px += 40) {
+        for (var px = -offset; px < L + 40; px += 40) {
           ctx.quadraticCurveTo(px + 20, T - 42 - h * 26, px + 40, T);
         }
-        ctx.lineTo(H2_CONFIG.LARGHEZZA, T); ctx.closePath(); ctx.fill();
+        ctx.lineTo(L, T); ctx.closePath(); ctx.fill();
       }
 
-      ctx.fillStyle = terra;
-      ctx.fillRect(0, T, H2_CONFIG.LARGHEZZA, H2_CONFIG.ALTEZZA - T);
-      ctx.fillStyle = "rgba(0,0,0,0.12)";
-      ctx.fillRect(0, T, H2_CONFIG.LARGHEZZA, 2);
+      /* terreno in gradiente */
+      var gt = ctx.createLinearGradient(0, T, 0, A);
+      gt.addColorStop(0, terra);
+      gt.addColorStop(1, terraScura);
+      ctx.fillStyle = gt;
+      ctx.fillRect(0, T, L, A - T);
+
+      /* cresta luminosa del terreno (erba o sabbia) */
+      ctx.fillStyle = f < 0.5 ? "rgba(196,232,150,0.55)" : "rgba(255,236,190,0.55)";
+      ctx.fillRect(0, T, L, 2);
+      ctx.fillStyle = "rgba(0,0,0,0.16)";
+      ctx.fillRect(0, T + 2, L, 2);
 
       if (f < 1) {
         ctx.strokeStyle = "rgba(72,92,52," + (1 - f) + ")"; ctx.lineWidth = 2;
         for (var k = 0; k < 12; k++) {
           var gx = (k * 67 - (S.metro * H2_CONFIG.PXm * 0.9) % 67 + 67) %
-                   (H2_CONFIG.LARGHEZZA + 67) - 20;
+                   (L + 67) - 20;
           ctx.beginPath(); ctx.moveTo(gx, T + 12); ctx.lineTo(gx + 3, T + 4); ctx.stroke();
           ctx.beginPath(); ctx.moveTo(gx + 6, T + 10); ctx.lineTo(gx + 8, T + 4); ctx.stroke();
         }
@@ -809,10 +869,17 @@
         ctx.fillStyle = "rgba(120,98,76," + f + ")";
         for (var s = 0; s < 8; s++) {
           var px2 = (s * 89 - (S.metro * H2_CONFIG.PXm * 0.9) % 89 + 89) %
-                    (H2_CONFIG.LARGHEZZA + 89) - 15;
+                    (L + 89) - 15;
           ctx.beginPath(); ctx.arc(px2, T + 18 + (s % 2) * 8, 3, 0, Math.PI * 2); ctx.fill();
         }
       }
+
+      /* vignetta leggerissima: chiude la scena senza scurire i colori */
+      var vg = ctx.createRadialGradient(L / 2, T * 0.55, 130, L / 2, T * 0.55, 330);
+      vg.addColorStop(0, "rgba(0,0,0,0)");
+      vg.addColorStop(1, "rgba(20,16,10,0.20)");
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, L, A);
     }
 
     function _disegnaStormo() {
@@ -843,9 +910,19 @@
         var gira = Math.cos(S.tempo * 5 + mo.metro * 0.7);
         var wob = Math.abs(gira) * 0.85 + 0.15;
 
-        ctx.fillStyle = "rgba(226,196,120,0.2)";
-        ctx.beginPath(); ctx.arc(mx, my, R + 4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#dcae3e";
+        /* alone morbido */
+        var al = ctx.createRadialGradient(mx, my, 2, mx, my, R + 8);
+        al.addColorStop(0, "rgba(255,225,140,0.45)");
+        al.addColorStop(1, "rgba(255,225,140,0)");
+        ctx.fillStyle = al;
+        ctx.beginPath(); ctx.arc(mx, my, R + 8, 0, Math.PI * 2); ctx.fill();
+
+        /* corpo con gradiente metallico */
+        var mg = ctx.createLinearGradient(mx - R, my - R, mx + R, my + R);
+        mg.addColorStop(0, "#fff0b0");
+        mg.addColorStop(0.45, "#dcae3e");
+        mg.addColorStop(1, "#9c7416");
+        ctx.fillStyle = mg;
         ctx.beginPath();
         ctx.ellipse(mx, my, R * wob, R, 0, 0, Math.PI * 2);
         ctx.fill();
