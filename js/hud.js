@@ -168,6 +168,17 @@
     ctx.restore();
   }
 
+    /* Costanti colore per tutti i giochi */
+   var CYS_PALETTE = {
+  skystreak:    { accento: '#C4B5FF', complementare: '#7A3CFF', sfondo: ['#0B0B1F', '#2A1B5E'] },
+  hurdles:      { accento: '#FFE08A', complementare: '#8FD36A', sfondo: ['#BFE8FF', '#8FD36A'] },
+  brickbreaker: { accento: '#FFD15C', complementare: '#E5534B', sfondo: ['#141127', '#1A1630'] },
+  poppedbubbles:{ accento: '#7FD8FF', complementare: '#FF9AD2', sfondo: ['#0A1626', '#101C2E'] },
+  flyjet:       { accento: '#E0442E', complementare: '#7FE7FF', sfondo: ['#CFEBFF', '#EAF6FF', '#FFF3DC'] },
+  sequenza:     { accento: '#3B4CCA', complementare: '#37B37A', sfondo: ['#F7F1E3', '#EFE7D6'] },
+  analogia:     { accento: '#F2F4F8', complementare: '#FFB45C', sfondo: ['#1E2233', '#262B40'] }
+};
+   
   window.CYS_HUD = {
     COLORI: COL,
     FONT: FONT,
