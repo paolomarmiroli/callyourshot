@@ -1,7 +1,30 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/brickbreaker/brickbreaker.js
-   M3.1 rev.D: HUD unico (CYS_HUD) + effetti (anelli, schegge, squash, slow-mo)
+   M3.1 rev.D.1: HUD unico (CYS_HUD) + effetti (anelli, schegge, squash, slow-mo)
+                 + pacchetto grafico CYS_FX (colori, riflessi, luci, wow)
+   ----------------------------------------------------------------------------
+   NOVITA' rev.D.1 (solo grafica, nessuna regola toccata):
+   - FONDALE pre-renderizzato in cache: gradiente viola notte, vignetta calda,
+     griglia della lastra, cornice, linea di fuoco sfumata.
+   - MATTONI: ombra di contatto, gradiente verticale luce -> base -> ombra,
+     bisello alto/sinistra chiaro e basso/destra scuro, bordo, crepe a 3 stadi,
+     sheen diagonale che scorre sull'oro + puntino speculare.
+   - PALLINE: alone additivo a due gradienti (niente shadowBlur), nucleo piu'
+     chiaro, scia invariata.
+   - CAPSULE: corpo in vetro (gradiente + bordo chiaro + riflesso curvo).
+   - EVENTI via CYS_FX (se js/effetti.js e' caricato; altrimenti il gioco gira
+     identico a prima grazie al ponte _fx):
+       mattone rotto -> pop + ripple (in piu' rispetto a scintille/schegge)
+       combo x3/x5/x8 -> pulse
+       oro colpito -> ripple
+       capsula presa -> ripple + pulse
+       palla persa -> flash 0.10
+       combo heat -> CYS_FX.calore (la vignetta la disegna CYS_FX; il vecchio
+       _disegnaComboGlow resta come fallback se CYS_FX manca)
+   - Il colore di fondo del canvas passa a #141127 (coerente col fondale).
+   NESSUNA modifica a _generaMuro, _pianificaCapsule, _collideMattoni (logica),
+   BB_infoMuro: i numeri delle simulazioni restano identici.
    ----------------------------------------------------------------------------
    NOVITA' rev.D (M5.4):
    - HUD disegnata col modulo unico CYS_HUD (fascia 22 px: mattoni | tempo | vite)
@@ -95,6 +118,14 @@
   function _clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function _ora() {
     return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+  }
+
+  /* ponte verso js/effetti.js: se manca, il gioco funziona come prima */
+  function _fx(nome, a, b, c, d) {
+    if (!window.CYS_FX) return;
+    var f = window.CYS_FX[nome];
+    if (typeof f !== "function") return;
+    try { f(a, b, c, d); } catch (e) { /* effetti non critici */ }
   }
 
   /* ------------------------ forme del muro ------------------------ */
@@ -294,7 +325,7 @@
     canvas.style.display = "block";
     canvas.style.margin = "0 auto";
     canvas.style.touchAction = "none";
-    canvas.style.background = "#20242c";
+    canvas.style.background = "#141127";
     canvas.style.borderRadius = "12px";
     contenitore.innerHTML = "";
     contenitore.appendChild(canvas);
@@ -646,6 +677,7 @@
           S.pallinePerse++;
           S.vite--;
           S.combo = 0;
+          _fx("flash", 0.10, 160);
           if (S.vite <= 0) {
             S.causa = "palline esaurite";
             _chiudi(false);
@@ -694,6 +726,9 @@
       var dlen = Math.sqrt(dx * dx + dy * dy) || 1;
       S.occhi.px = (dx / dlen) * 2.5;
       S.occhi.py = (dy / dlen) * 1.5;
+
+      /* combo heat: la vignetta calda cresce con la combo */
+      _fx("calore", S.combo >= 3 ? Math.min(1, (S.combo - 2) / 6) : 0);
     }
 
     function _applicaCapsula(tipo) {
@@ -709,6 +744,9 @@
         _sdoppiaPalla();
       }
       _sfx("capsula");
+      _fx("ripple", S.barraX + S.barraW / 2, BB_CONFIG.TERRENO_BARRA_Y - 6,
+          CAP_COLORI[tipo] || "#ffffff");
+      _fx("pulse", 1.03, 180);
       _etichetta(S.barraX + S.barraW / 2, BB_CONFIG.TERRENO_BARRA_Y - 24, tipo);
     }
 
@@ -771,9 +809,12 @@
                 _sparks(cxBottone, cyBottone, 7 + (m.max === 3 ? 5 : 0), _coloreMat(m.max));
                 _anello(cxBottone, cyBottone, _coloreMat(m.max));                 /* rev.D */
                 _schegge(cxBottone, cyBottone, _coloreMat(m.max), 5);             /* rev.D */
+                _fx("pop", cxBottone, cyBottone, 7 + (m.max === 3 ? 5 : 0), _coloreMat(m.max));
+                _fx("ripple", cxBottone, cyBottone, _coloreMat(m.max));
                 _sfx("scoppio", S.combo);
                 if (S.combo >= 3) _sfx("catena");
                 if (S.combo === 3 || S.combo === 5 || S.combo === 8) S.flashCombo = 0.12;
+                if (S.combo === 3 || S.combo === 5 || S.combo === 8) _fx("pulse", 1.03, 180);
                 if (rompibili - S.rotte === 1 && !S.slowmoFatto) {                /* ultimo mattone */
                   S.slowmoFatto = true; S.slowmo = 0.15;
                 }
@@ -796,6 +837,7 @@
               _sparks(cxBottone, cyBottone, 4, BB_COLORI["oro"].base);
               _anello(cxBottone, cyBottone, BB_COLORI["oro"].base);
               _sfx("ping");
+              _fx("ripple", cxBottone, cyBottone, BB_COLORI["oro"].base);
             }
             return;
           }
@@ -805,46 +847,84 @@
 
     /* ----------------------------- disegno -------------------------------- */
 
+    /* fondale pre-renderizzato una volta sola: gradiente + vignetta */
+    var _fondBB = null;
     function _disegnaSfondo() {
-      ctx.fillStyle = "#20242c";
-      ctx.fillRect(0, 0, BB_CONFIG.LARGHEZZA, BB_CONFIG.ALTEZZA);
-      ctx.strokeStyle = "rgba(255,255,255,0.03)";
-      ctx.lineWidth = 1;
-      for (var x = BB_CONFIG.MARGINE; x < BB_CONFIG.LARGHEZZA; x += 30) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0); ctx.lineTo(x, BB_CONFIG.ALTEZZA);
-        ctx.stroke();
+      var L = BB_CONFIG.LARGHEZZA, A = BB_CONFIG.ALTEZZA;
+      if (!_fondBB) {
+        _fondBB = document.createElement("canvas");
+        _fondBB.width = L; _fondBB.height = A;
+        var fg = _fondBB.getContext("2d");
+        var gg = fg.createLinearGradient(0, 0, 0, A);
+        gg.addColorStop(0, "#141127");
+        gg.addColorStop(0.55, "#1c1733");
+        gg.addColorStop(1, "#241a45");
+        fg.fillStyle = gg; fg.fillRect(0, 0, L, A);
+        var vg = fg.createRadialGradient(L / 2, A * 0.42, 90, L / 2, A * 0.42, 340);
+        vg.addColorStop(0, "rgba(0,0,0,0)");
+        vg.addColorStop(1, "rgba(0,0,0,0.38)");
+        fg.fillStyle = vg; fg.fillRect(0, 0, L, A);
       }
-      ctx.fillStyle = "rgba(255,80,60,0.22)";
-      ctx.fillRect(BB_CONFIG.MARGINE, BB_CONFIG.TERRENO_BARRA_Y + BB_CONFIG.BARRA_H + 2,
-                   BB_CONFIG.LARGHEZZA - 2 * BB_CONFIG.MARGINE, 4);
+      ctx.drawImage(_fondBB, 0, 0);
+
+      /* griglia della lastra */
+      ctx.strokeStyle = "rgba(255,255,255,0.035)";
+      ctx.lineWidth = 1;
+      for (var x = BB_CONFIG.MARGINE; x < L; x += 30) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, A); ctx.stroke();
+      }
+      /* cornice di gioco */
+      ctx.strokeStyle = "rgba(196,181,255,0.14)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(BB_CONFIG.MARGINE + 0.5, BB_CONFIG.MARGINE + 0.5,
+                     L - 2 * BB_CONFIG.MARGINE - 1, A - 2 * BB_CONFIG.MARGINE - 1);
+
+      /* linea di fuoco sotto la barra, sfumata */
+      var ly = BB_CONFIG.TERRENO_BARRA_Y + BB_CONFIG.BARRA_H + 2;
+      var lg = ctx.createLinearGradient(0, ly, 0, ly + 6);
+      lg.addColorStop(0, "rgba(255,90,70,0.32)");
+      lg.addColorStop(1, "rgba(255,90,70,0)");
+      ctx.fillStyle = lg;
+      ctx.fillRect(BB_CONFIG.MARGINE, ly, L - 2 * BB_CONFIG.MARGINE, 6);
     }
 
     function _disegnaMuro() {
       var t = _ora() / 1000;
+      var W = BB_CONFIG.MATTONE_W, H = BB_CONFIG.MATTONE_H;
       for (var r = 0; r < muro.length; r++) {
         for (var c = 0; c < muro[r].length; c++) {
           var m = muro[r][c];
           if (m.vita === 0) continue;
-          var bx = BB_CONFIG.MURO_X0 + c * (BB_CONFIG.MATTONE_W + 1);
-          var by = BB_CONFIG.MURO_Y0 + r * (BB_CONFIG.MATTONE_H + 2);
-          var W = BB_CONFIG.MATTONE_W, H = BB_CONFIG.MATTONE_H;
+          var bx = BB_CONFIG.MURO_X0 + c * (W + 1);
+          var by = BB_CONFIG.MURO_Y0 + r * (H + 2);
           var col = _stileMattone(m);
 
-          /* corpo */
-          ctx.fillStyle = col.base;
+          /* ombra di contatto: il muro si stacca dallo sfondo */
+          ctx.fillStyle = "rgba(0,0,0,0.30)";
+          ctx.fillRect(bx + 1, by + 2, W, H);
+
+          /* corpo con gradiente verticale (luce -> base -> ombra) */
+          var cg = ctx.createLinearGradient(0, by, 0, by + H);
+          cg.addColorStop(0, col.luce);
+          cg.addColorStop(0.38, col.base);
+          cg.addColorStop(1, col.ombra);
+          ctx.fillStyle = cg;
           ctx.fillRect(bx, by, W, H);
-          /* luce superiore + ombra inferiore: danno spessore */
-          ctx.fillStyle = col.luce;
-          ctx.fillRect(bx, by, W, 3);
-          ctx.fillStyle = col.ombra;
-          ctx.fillRect(bx, by + H - 3, W, 3);
+
+          /* bisello: luce in alto/sinistra, ombra in basso/destra */
+          ctx.fillStyle = "rgba(255,255,255,0.30)";
+          ctx.fillRect(bx, by, W, 1.5);
+          ctx.fillRect(bx, by, 1.5, H);
+          ctx.fillStyle = "rgba(0,0,0,0.28)";
+          ctx.fillRect(bx, by + H - 1.5, W, 1.5);
+          ctx.fillRect(bx + W - 1.5, by, 1.5, H);
+
           /* bordo */
           ctx.strokeStyle = col.bordo;
           ctx.lineWidth = 1;
           ctx.strokeRect(bx + 0.5, by + 0.5, W - 1, H - 1);
 
-          /* crepe: il mattone colpito si "spacca" visibilmente */
+          /* crepe a tre stadi */
           if (m.vita !== "oro" && m.vita < m.max) {
             ctx.strokeStyle = "rgba(20,10,10,0.55)";
             ctx.lineWidth = 1;
@@ -858,11 +938,20 @@
             ctx.stroke();
           }
 
-          /* oro: riflesso che scorre lentamente */
+          /* oro: sheen diagonale che scorre + puntino speculare */
           if (m.vita === "oro") {
-            var sheen = (Math.sin(t * 2 + c * 0.7) * 0.5 + 0.5) * (W - 8) + 4;
-            ctx.fillStyle = "rgba(255,255,255,0.45)";
-            ctx.fillRect(bx + sheen - 2, by, 4, H);
+            var sx = ((t * 0.55 + c * 0.13 + r * 0.07) % 1) * (W + 26) - 13;
+            ctx.save();
+            ctx.beginPath(); ctx.rect(bx, by, W, H); ctx.clip();
+            var sg = ctx.createLinearGradient(bx + sx, by, bx + sx + 14, by + H);
+            sg.addColorStop(0, "rgba(255,255,255,0)");
+            sg.addColorStop(0.5, "rgba(255,255,255,0.55)");
+            sg.addColorStop(1, "rgba(255,255,255,0)");
+            ctx.fillStyle = sg;
+            ctx.fillRect(bx + sx - 4, by, 22, H);
+            ctx.restore();
+            ctx.fillStyle = "rgba(255,255,255,0.75)";
+            ctx.beginPath(); ctx.arc(bx + 5, by + 4, 1.6, 0, Math.PI * 2); ctx.fill();
           }
 
           /* lampeggio del colpo */
@@ -933,11 +1022,22 @@
       }
       for (var k = 0; k < S.palle.length; k++) {
         var p = S.palle[k];
+        /* alone additivo: due gradienti, niente shadowBlur */
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        var halo = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r * 3.2);
+        halo.addColorStop(0, "rgba(255,240,200,0.55)");
+        halo.addColorStop(0.45, "rgba(196,181,255,0.22)");
+        halo.addColorStop(1, "rgba(196,181,255,0)");
+        ctx.fillStyle = halo;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r * 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
         ctx.fillStyle = "rgba(0,0,0,0.25)";
         ctx.beginPath(); ctx.arc(p.x + 2, p.y + 3, r, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#e8e4d8";
+        ctx.fillStyle = "#f4f0e6";
         ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "rgba(255,255,255,0.5)";
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
         ctx.beginPath(); ctx.arc(p.x - 2, p.y - 2, r * 0.35, 0, Math.PI * 2); ctx.fill();
       }
       if (!S.lanciata) {
@@ -954,10 +1054,20 @@
       for (var i = 0; i < S.capsuleCadenti.length; i++) {
         var cap = S.capsuleCadenti[i];
         var colore = CAP_COLORI[cap.tipo] || "#b99043";
-        ctx.fillStyle = colore;
-        ctx.fillRect(cap.x, cap.y, BB_CONFIG.CAPSULA_W, BB_CONFIG.CAPSULA_H);
-        ctx.fillStyle = "rgba(255,255,255,0.35)";
-        ctx.fillRect(cap.x, cap.y, BB_CONFIG.CAPSULA_W, 2);
+        var CW = BB_CONFIG.CAPSULA_W, CH = BB_CONFIG.CAPSULA_H;
+        var cg = ctx.createLinearGradient(0, cap.y, 0, cap.y + CH);
+        cg.addColorStop(0, "rgba(255,255,255,0.55)");
+        cg.addColorStop(0.35, colore);
+        cg.addColorStop(1, "rgba(0,0,0,0.35)");
+        ctx.fillStyle = cg;
+        ctx.fillRect(cap.x, cap.y, CW, CH);
+        ctx.strokeStyle = "rgba(255,255,255,0.45)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cap.x + 0.5, cap.y + 0.5, CW - 1, CH - 1);
+        ctx.fillStyle = "rgba(255,255,255,0.5)";
+        ctx.beginPath();
+        ctx.ellipse(cap.x + CW * 0.32, cap.y + 3.2, CW * 0.22, 1.6, -0.25, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = "#fff";
         ctx.font = "bold 9px 'Segoe UI', sans-serif";
         ctx.fillText(CAP_LETTERE[cap.tipo] || "?", cap.x + BB_CONFIG.CAPSULA_W / 2 - 3,
@@ -1030,6 +1140,7 @@
     }
 
     function _disegnaComboGlow() {
+      if (window.CYS_FX) return;   /* la vignetta calda la disegna CYS_FX.calore */
       /* da combo 3 in poi lo schermo si "accende" ai bordi */
       if (S.combo < 3) return;
       var intens = Math.min(1, (S.combo - 2) / 4);
