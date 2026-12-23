@@ -1,30 +1,64 @@
 // ============================================================
-// SKY STREAK - Prototipo 1.4 (patch CALLYOURSHOT M1)
-// Base: 1.3 Release Candidate MVP 1
+// SKY STREAK - v1.5 "collaudo 1"
+// Basata sulla 1.4 (prototipo CYS M1) - file rinominato
+// da main.js a skystreak.js, come gli altri giochi.
+// ------------------------------------------------------------
+// MODIFICHE DELLA 1.5 (dall'esito del collaudo 1):
+// 1) DIFFICOLTA' - curva vera, non parete:
+//    - pressione di base piu' alta dalla prima ondata
+//      (fattore 1.18 invece di 1.0);
+//    - intervallo tra ondate piu' corto (2500 ms -> 900 ms);
+//    - la numerosita' delle formazioni cresce con l'ondata;
+//    - "ASSEDIO" (ondata 20): il secondo picco/wow, prima del
+//      Guardiano. Stesso peso narrativo, a meta' run.
+// 2) FORMAZIONI DAL SEED DEL GIORNO (motore del replay):
+//    - 4 formazioni leggibili: COLONNA, VENTAGLIO, CORAZZATA,
+//      INCROCIO; l'ordine per blocchi di 4 ondate e' deciso dal
+//      seed (uguale per tutti quel giorno, diverso domani);
+//    - ogni formazione ha un "tell" (banner + lampo/campanella)
+//      e un punto debole leggibile;
+//    - direzione d'ingresso (specchio) e posizione della
+//      formazione variano col seed;
+//    - il piano ondate usa un rng SEPARATO (seedRun + 4242):
+//      non consuma this.rng, quindi resta identico per tutti
+//      indipendentemente da come si gioca.
+// 3) TATTICHE - da "tutti Fuoco Pesante" a una scelta vera:
+//    - GIRI STRETTI: schiva (invulnerabilita' 1.8s, hitbox
+//      ridotta), fuoco standard (220ms, danno 1);
+//    - FUOCO PESANTE: colpo ogni 260ms, DANNO 2, ideale
+//      contro corazzati e Guardiano, lento contro lo sciame;
+//    - RAFFICA A VENTAGLIO: 3 colpi a raggiera, danno 1,
+//      ideale contro sciami e formazioni affiancate;
+//    - PERFORANTE: colpo che attraversa fino a 3 nemici
+//      allineati, ideale contro la COLONNA, lento il resto;
+//    - il bonus tattica ora premia la "tattica sfidante"
+//      del giorno (scelta dal seed): +10 se si vince con quella.
+// 4) GRAFICA "WOW":
+//    - fondale pre-renderizzato in texture (gradiente notte);
+//    - nebulosa additiva con tinta che scorre viola -> ciano
+//      col progredire delle ondate (e rossa col Guardiano);
+//    - stelle su 3 piani di profondita' (velocita' diverse);
+//    - scia della navetta (14 punti additivi) e fiamme in ADD;
+//    - onda d'urto additiva + lampo schermo alle esplosioni
+//      e all'ASSEDIO;
+//    - flash 0.10 al colpo subito; nessun shadowBlur.
+//    - EFFETTI_RIDOTTI / prefers-reduced-motion: si spengono
+//      flash, shake e onde (restano colori e leggibilita').
+// 5) AUDIO: resta tutto delegato a js/audio.js (CYS_AUDIO).
+//    Nuovi cue dagli SFX gia' esistenti del modulo unico:
+//    campanella, lampo, catena, colpo, ping. Nessun suono nuovo.
+//    Musica "spazio" come prima (parte con la tattica, ferma
+//    a fine run).
+// 6) AVVIO: il passaggio di seed/fine al motore ora usa
+//    scene.add('gioco', ScenaGioco, true, {seed, fine})
+//    (l'evento 'ready' del vecchio avvio non esiste in Phaser
+//    3: la versione precedente partiva quasi sempre col seed
+//    di default).
 //
-// CAMBIAMENTI DI QUESTA VERSIONE (rispetto alla 1.3):
-// - MODALITA' MOTORE: il gioco puo' essere avviato dal motore
-//   CallYourShot tramite window.avviaSkyStreak(seed, contenitore,
-//   fine). Restando APERTO DA SOLO, funziona come la 1.3.
-// - SEED DEL GIORNO: quando il motore passa il seed, le ondate
-//   sono identiche per tutti i giocatori nello stesso giorno.
-// - VARIANTI GIORNALIERE: palette colori nemici, ampiezza
-//   sinusoidale droni e velocita' kamikaze cambiano col seed.
-// - FINE RUN STRUTTURATA: callback fine({risolto, punti,
-//   dettaglio, extra}) per il responso del motore.
-// - FIX: il kamikaze che sperona la nave non assegna piu' i
-//   propri punti al giocatore.
-// - PUNTEGGIO COMPOSITO GIORNALIERO (opzione B firmata):
-//   ondata/40*60 + vite*10 + bonus tattica fino a 10.
-//   Il punteggio "grezzo" del gioco resta invariato.
-//
-// AUDIO (M5.2): TUTTO l'audio di Sky Streak e' delegato al modulo
-// unico js/audio.js (window.CYS_AUDIO): un solo AudioContext, un
-// solo mute, un solo volume per tutti i giochi. Qui restano solo
-// le chiamate (CYS_AUDIO.sparo(), .esplosione(), .allarme(), ...).
-// Il blocco WebAudio locale della 1.4 e' stato rimosso.
-// Aggiunta la musica del tema "spazio" (parte con la scelta della
-// tattica, si ferma a fine partita).
+// INVARIATI: contratto finestra.avviaSkyStreak(seed, fine[,
+// contenitore]) e formato callback fine({risolto, punti,
+// dettaglio, extra}); formula del punteggio composito
+// ondata/40*60 + vite*10 + bonus tattica (max 10).
 // ============================================================
 
 const CONFIG = {
@@ -34,8 +68,8 @@ const CONFIG = {
   coloreNave: 0x6d4aff,
   cadenzaSparo: 220,
   velocitaProiettile: 900,
-  frequenzaOnda: 3200,
-  frequenzaMinima: 1500,
+  frequenzaOnda: 2500,
+  frequenzaMinima: 900,
   ondateTotali: 40,
   maxNemiciInScena: 15,
   volume: 1.0,
@@ -46,6 +80,9 @@ const CONFIG = {
 };
 
 // -------------------- TATTICHE DEL BRIEF --------------------
+// Ogni tattica ha: cadenza, danno per colpo, quanti colpi a
+// salva, apertura del ventaglio (rad), penetrazione e difesa.
+// La somma rende tutte e quattro competitive su nemici diversi.
 const DOTTRINE = {
   giriStretti: {
     chiave: 'giriStretti',
@@ -53,8 +90,14 @@ const DOTTRINE = {
     colore: '#00e5ff',
     riga1: 'SCHIVA E SOPRAVVIVI',
     riga2: 'invulnerabilita 1.8s - hitbox ridotta',
-    riga3: 'fuoco standard (220ms)',
+    riga3: 'ideale contro: kamikaze e caos',
     cadenzaSparo: 220,
+    danno: 1,
+    colpi: 1,
+    apertura: 0,
+    penetra: 0,
+    largoColpo: 6, altoColpo: 20,
+    coloreColpo: 0xffd166,
     invulnerabilita: 1800,
     raggioNave: 24
   },
@@ -63,13 +106,55 @@ const DOTTRINE = {
     nome: 'FUOCO PESANTE',
     colore: '#ff9f1c',
     riga1: 'AGGREDI E DISTRUGGI',
-    riga2: 'sparo ogni 180ms',
-    riga3: 'difesa standard (1.4s)',
-    cadenzaSparo: 180,
+    riga2: 'sparo ogni 260ms - danno 2',
+    riga3: 'ideale contro: corazzati e Guardiano',
+    cadenzaSparo: 260,
+    danno: 2,
+    colpi: 1,
+    apertura: 0,
+    penetra: 0,
+    largoColpo: 10, altoColpo: 26,
+    coloreColpo: 0xff9f1c,
     invulnerabilita: 1400,
     raggioNave: 30
+  },
+  ventaglio: {
+    chiave: 'ventaglio',
+    nome: 'RAFFICA A VENTAGLIO',
+    colore: '#ff4bd8',
+    riga1: 'COPRI IL VENTAGLIO',
+    riga2: '3 colpi a raggiera - danno 1',
+    riga3: 'ideale contro: sciami e ventaglio',
+    cadenzaSparo: 330,
+    danno: 1,
+    colpi: 3,
+    apertura: 0.24,
+    penetra: 0,
+    largoColpo: 5, altoColpo: 16,
+    coloreColpo: 0xff8be3,
+    invulnerabilita: 1500,
+    raggioNave: 28
+  },
+  perforante: {
+    chiave: 'perforante',
+    nome: 'PERFORANTE',
+    colore: '#ffd166',
+    riga1: 'ATTRAVERSA LE FILE',
+    riga2: 'colpo perforante (fino a 3 nemici)',
+    riga3: 'ideale contro: colonne allineate',
+    cadenzaSparo: 420,
+    danno: 1,
+    colpi: 1,
+    apertura: 0,
+    penetra: 2,
+    largoColpo: 5, altoColpo: 34,
+    coloreColpo: 0xfff0a8,
+    invulnerabilita: 1500,
+    raggioNave: 28
   }
 };
+
+const ELENCO_TATTICHE = ['giriStretti', 'fuocoPesante', 'ventaglio', 'perforante'];
 
 // Generatore pseudo-casuale con SEME
 function mulberry32(seed) {
@@ -82,11 +167,8 @@ function mulberry32(seed) {
 }
 
 // -------------------- PALETTE GIORNALIERE --------------------
-// La palette del giorno si deriva dal seed: forma/colore/movimento
-// dei nemici cambiano da giorno a giorno, ma restano identici per
-// tutti i giocatori dello stesso giorno (richiesta esplicita dei tester).
 const PALETTE_NEMICI = [
-  { nome: 'Ambra',     drone: 0xff9f1c, tiratore: 0xffbf69, kamikaze: 0xff4b3e, incrociatore: 0xe07a3f },  // classiche
+  { nome: 'Ambra',     drone: 0xff9f1c, tiratore: 0xffbf69, kamikaze: 0xff4b3e, incrociatore: 0xe07a3f },
   { nome: 'Ghiaccio',  drone: 0x9fd8ff, tiratore: 0xc7ecff, kamikaze: 0x4b9fff, incrociatore: 0x6db5ff },
   { nome: 'Tossico',   drone: 0x9fff4b, tiratore: 0xd8ffa3, kamikaze: 0xff4bd8, incrociatore: 0x4bd88a },
   { nome: 'Magma',     drone: 0xff6b3d, tiratore: 0xffa38a, kamikaze: 0xffd166, incrociatore: 0xb53b1e },
@@ -103,9 +185,7 @@ function salvaRecord(punti) {
 }
 
 // ======================= AUDIO (delegato a js/audio.js) =======================
-// Un solo modulo audio per tutto il progetto: window.CYS_AUDIO.
-// Se il modulo non e' caricato (file aperto da solo senza audio.js),
-// le chiamate restano silenziose e il gioco funziona lo stesso.
+// Solo chiamate al modulo unico: nessun AudioContext qui.
 function getAudio() { return (window.CYS_AUDIO ? CYS_AUDIO.avvia() : null); }
 function suonoSparo()       { if (window.CYS_AUDIO) CYS_AUDIO.sparo(); }
 function suonoEsplosione()  { if (window.CYS_AUDIO) CYS_AUDIO.esplosione(); }
@@ -113,6 +193,22 @@ function suonoColpoSubito() { if (window.CYS_AUDIO) CYS_AUDIO.colpoSubito(); }
 function suonoVittoria()    { if (window.CYS_AUDIO) CYS_AUDIO.vittoria(); }
 function suonoSconfitta()   { if (window.CYS_AUDIO) CYS_AUDIO.sconfitta(); }
 function suonoAllarme()     { if (window.CYS_AUDIO) CYS_AUDIO.allarme(); }
+function suonoCampanella()  { if (window.CYS_AUDIO) CYS_AUDIO.campanella(); }
+function suonoLampo()       { if (window.CYS_AUDIO) CYS_AUDIO.lampo(); }
+function suonoCatena()      { if (window.CYS_AUDIO) CYS_AUDIO.catena(); }
+function suonoColpo()       { if (window.CYS_AUDIO) CYS_AUDIO.colpo(); }
+function suonoPing()        { if (window.CYS_AUDIO) CYS_AUDIO.ping(); }
+
+// -------------------- COLORI: utilità di interpolazione ----------
+function coloreLerp(a, b, t) {
+  t = Math.max(0, Math.min(1, t));
+  const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+  const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+  const r = Math.round(ar + (br - ar) * t);
+  const g = Math.round(ag + (bg - ag) * t);
+  const bl = Math.round(ab + (bb - ab) * t);
+  return (r << 16) | (g << 8) | bl;
+}
 
 // ======================= GIOCO =======================
 
@@ -125,18 +221,59 @@ class ScenaGioco extends Phaser.Scene {
   }
 
   init(dati) {
-    // Il motore puo' passare: seed del giorno, callback fine(),
-    // contenitore HTML dove incastonare il canvas.
+    // Il motore passa: seed del giorno, callback fine(), eventuale
+    // contenitore. Da solo (senza dati) si usa il seed di default.
     this.seedRun = (dati && dati.seed) ? dati.seed : CONFIG.seed;
     this.callbackFine = (dati && dati.fine) ? dati.fine : null;
     this.giaFinita = false;
 
-    // Varianti del giorno: derivate dal seed PRIMA della partita,
-    // cosi' tutti i giocatori dello stesso giorno le condividono.
-    const rv = mulberry32(this.seedRun + 777);
+    // Varianti del giorno: tutte derivate dal seed PRIMA della partita.
+    const rv = mulberry32((this.seedRun + 777) >>> 0);
     this.palette = PALETTE_NEMICI[Math.floor(rv() * PALETTE_NEMICI.length)];
-    this.ampiezzaDrone = 25 + rv() * 45;   // 25..70 px di oscillazione
-    this.velocitaKamikaze = 0.85 + rv() * 0.5;  // x0.85..x1.35
+    this.ampiezzaDrone = 25 + rv() * 45;             // 25..70 px
+    this.velocitaKamikaze = 0.85 + rv() * 0.5;       // x0.85..x1.35
+    // Tattica "sfidante" del giorno: vincerci vale +10 di bonus.
+    this.tatticaSfidante = ELENCO_TATTICHE[Math.floor(rv() * ELENCO_TATTICHE.length)];
+
+    // Piano delle ondate: rng SEPARATO (non tocca this.rng), quindi
+    // le formazioni sono identiche per tutti i giocatori del giorno.
+    this.pianoOndate = this._pianificaGiorno();
+  }
+
+  // ======================= PIANO DEL GIORNO =======================
+  // Ogni ondata riceve dal seed: formazione, numerosita', direzione
+  // d'ingresso, posizione orizzontale. L'ordine procede a blocchi di
+  // 4 ondate (una permutazione delle 4 formazioni per blocco): il
+  // giocatore impara a riconoscerle, non a prevederle.
+  _pianificaGiorno() {
+    const rp = mulberry32((this.seedRun + 4242) >>> 0);
+    const base = ['colonna', 'ventaglio', 'corazzata', 'incrociato'];
+    const piano = [];
+
+    for (let blocco = 0; blocco < 10; blocco++) {
+      const ordine = base.slice();
+      for (let i = ordine.length - 1; i > 0; i--) {
+        const j = Math.floor(rp() * (i + 1));
+        const t = ordine[i]; ordine[i] = ordine[j]; ordine[j] = t;
+      }
+      for (let k = 0; k < 4; k++) {
+        const nOndata = blocco * 4 + k + 1;          // 1..40
+        const formazione = ordine[k];
+        let n;
+        if (formazione === 'colonna') n = Math.min(3 + Math.floor(nOndata / 8), 6);
+        else if (formazione === 'ventaglio') n = Math.min(4 + Math.floor(nOndata / 10), 7);
+        else if (formazione === 'corazzata') n = nOndata >= 12 ? 3 : 2;   // 2 = incrociatore+1 tiratore, 3 = +2 tiratori
+        else n = Math.min(3 + Math.floor(nOndata / 9), 5);                // incrociato: 2 kamikaze + (n-2) droni
+
+        piano.push({
+          formazione: (nOndata === 20) ? 'assedio' : formazione,
+          dir: rp() < 0.5 ? 1 : -1,
+          pos: rp(),
+          n: n
+        });
+      }
+    }
+    return piano;
   }
 
   create() {
@@ -158,26 +295,56 @@ class ScenaGioco extends Phaser.Scene {
 
     this.rng = mulberry32(this.seedRun);
 
-    // --- Stelle ---
+    // Effetti ridotti (accessibilita' / prestazioni)
+    this.fxRidotti = (typeof window.EFFETTI_RIDOTTI !== 'undefined' && !!window.EFFETTI_RIDOTTI) ||
+      (typeof window.matchMedia === 'function' &&
+       window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    this._creaFondo();
+
+    // --- Stelle su 3 piani di profondita' ---
     this.stelle = [];
-    for (let i = 0; i < 100; i++) {
-      const stella = this.add.circle(
-        Phaser.Math.Between(0, CONFIG.width),
-        Phaser.Math.Between(0, CONFIG.height),
-        Phaser.Math.Between(1, 3),
-        0xffffff, Phaser.Math.FloatBetween(0.2, 0.8));
-      stella.velocitaScorrimento = Phaser.Math.FloatBetween(0.3, 1.2);
-      this.stelle.push(stella);
+    const piani = [
+      { n: 60, velMin: 0.35, velMax: 0.75, rMin: 1, rMax: 1, aMin: 0.18, aMax: 0.40 },
+      { n: 46, velMin: 0.85, velMax: 1.3, rMin: 1, rMax: 2, aMin: 0.40, aMax: 0.70 },
+      { n: 22, velMin: 1.8, velMax: 2.8, rMin: 2, rMax: 3, aMin: 0.60, aMax: 0.90 }
+    ];
+    piani.forEach((p, livello) => {
+      for (let i = 0; i < p.n; i++) {
+        const stella = this.add.circle(
+          Math.random() * CONFIG.width,
+          Math.random() * CONFIG.height,
+          p.rMin + Math.random() * (p.rMax - p.rMin),
+          0xffffff,
+          p.aMin + Math.random() * (p.aMax - p.aMin));
+        stella.setDepth(2);
+        stella.velocita = p.velMin + Math.random() * (p.velMax - p.velMin);
+        stella.livello = livello;
+        this.stelle.push(stella);
+      }
+    });
+
+    // --- Scia della navetta (14 punti additivi, riusati ogni frame) ---
+    this.scia = [];
+    for (let i = 0; i < 14; i++) {
+      const punto = this.add.circle(CONFIG.width / 2, CONFIG.height - 90, 7 - i * 0.4, 0x8a63ff, 0);
+      punto.setDepth(4);
+      punto.blendMode = Phaser.BlendModes.ADD;
+      punto.alpha = Math.max(0.04, 0.5 - i * 0.033);
+      this.scia.push(punto);
     }
 
     // --- Nave v3 "Nova" (scalata 85%) ---
     this.scalaNave = 0.85;
     this.nave = this.add.graphics({ x: CONFIG.width / 2, y: CONFIG.height - 150 });
+    this.nave.setDepth(5);
     this.disegnaNave(this.nave);
     this.nave.setScale(this.scalaNave);
 
-    this.fiammaSx = this.add.circle(0, 0, 5, 0x00e5ff, 0.9);
-    this.fiammaDx = this.add.circle(0, 0, 5, 0x00e5ff, 0.9);
+    this.fiammaSx = this.add.circle(0, 0, 5, 0x00e5ff, 0.9).setDepth(6);
+    this.fiammaDx = this.add.circle(0, 0, 5, 0x00e5ff, 0.9).setDepth(6);
+    this.fiammaSx.blendMode = Phaser.BlendModes.ADD;
+    this.fiammaDx.blendMode = Phaser.BlendModes.ADD;
 
     // --- Collezioni di gioco ---
     this.poolProiettili = [];
@@ -221,6 +388,102 @@ class ScenaGioco extends Phaser.Scene {
     this.mostraBrief();
   }
 
+  // ======================= FONDALE "WOW" =======================
+  // Tutto pre-renderizzato una volta in texture: zero costo per frame.
+  _creaFondo() {
+    if (!this.textures.exists('ss-fondo')) {
+      const tex = this.textures.createCanvas('ss-fondo', CONFIG.width, CONFIG.height);
+      const g = tex.getSourceImage().getContext('2d');
+      const grad = g.createLinearGradient(0, 0, 0, CONFIG.height);
+      grad.addColorStop(0, '#05040c');
+      grad.addColorStop(0.5, '#0c0a20');
+      grad.addColorStop(1, '#181138');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, CONFIG.width, CONFIG.height);
+      // vignetta
+      const vg = g.createRadialGradient(CONFIG.width / 2, CONFIG.height * 0.45, 160,
+                                        CONFIG.width / 2, CONFIG.height * 0.45, 560);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(0,0,0,0.45)');
+      g.fillStyle = vg;
+      g.fillRect(0, 0, CONFIG.width, CONFIG.height);
+      tex.refresh();
+    }
+    this.add.image(0, 0, 'ss-fondo').setOrigin(0).setDepth(0);
+
+    if (!this.textures.exists('ss-nebbia')) {
+      const tex = this.textures.createCanvas('ss-nebbia', CONFIG.width, CONFIG.height);
+      const g = tex.getSourceImage().getContext('2d');
+      const blob = (x, y, r, a) => {
+        const rg = g.createRadialGradient(x, y, 0, x, y, r);
+        rg.addColorStop(0, 'rgba(255,255,255,' + a + ')');
+        rg.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = rg;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+      };
+      blob(120, 200, 220, 0.55);
+      blob(370, 430, 260, 0.45);
+      blob(200, 730, 240, 0.35);
+      tex.refresh();
+    }
+    // nebulosa additiva: la tinta scorre viola -> ciano con le ondate
+    this.nebbia = this.add.image(0, 0, 'ss-nebbia').setOrigin(0).setDepth(1);
+    this.nebbia.blendMode = Phaser.BlendModes.ADD;
+    this.nebbia.setTint(0x7a3cff);
+    this.nebbia.alpha = 0.22;
+  }
+
+  // Aggiorna la tinta della nebulosa e la velocita' delle stelle
+  // in base al progredire della run.
+  _aggiornaCielo() {
+    if (this.nebbia) {
+      if (this.bossSpawnato) {
+        this.nebbia.setTint(0xff5a3c);
+        this.nebbia.alpha = 0.28;
+      } else {
+        const p = Math.min(this.numeroOnda / CONFIG.ondateTotali, 1);
+        this.nebbia.setTint(coloreLerp(0x7a3cff, 0x35c8ff, p));
+        this.nebbia.alpha = 0.18 + p * 0.14;
+      }
+    }
+  }
+
+  // ======================= EFFETTI CONDIVISI =======================
+
+  // Onda d'urto additiva (sostituisce il glow: niente shadowBlur)
+  onda(x, y, colore, raggio) {
+    if (this.fxRidotti) return;
+    const o = this.add.circle(x, y, 8, colore, 0.85).setDepth(8);
+    o.blendMode = Phaser.BlendModes.ADD;
+    this.tweens.add({
+      targets: o,
+      scale: (raggio || 90) / 8,
+      alpha: 0,
+      duration: 260,
+      ease: 'Cubic.easeOut',
+      onComplete: () => o.destroy()
+    });
+  }
+
+  // Lampo a schermo intero (uno solo per evento)
+  lampoSchermo(alpha, ms) {
+    if (this.fxRidotti) return;
+    const f = this.add.rectangle(CONFIG.width / 2, CONFIG.height / 2,
+      CONFIG.width, CONFIG.height, 0xffffff, alpha).setDepth(88);
+    this.tweens.add({ targets: f, alpha: 0, duration: ms || 180, onComplete: () => f.destroy() });
+  }
+
+  // Banner del tell di formazione
+  banner(testo, colore) {
+    const t = this.add.text(CONFIG.width / 2, 132, testo,
+      { fontSize: '16px', color: colore || '#ffffff', fontStyle: 'bold' })
+      .setOrigin(0.5).setDepth(40).setAlpha(0.95);
+    this.tweens.add({
+      targets: t, y: 114, alpha: 0, duration: 900, ease: 'Sine.easeIn',
+      onComplete: () => t.destroy()
+    });
+  }
+
   // ======================= BRIEF TATTICO =======================
 
   mostraBrief() {
@@ -231,60 +494,75 @@ class ScenaGioco extends Phaser.Scene {
 
     this.briefTesti = [];
 
-    const titolo = this.add.text(CONFIG.width / 2, 170, 'BRIEF TATTICO',
-      { fontSize: '38px', color: '#ffffff', fontStyle: 'bold' })
+    const titolo = this.add.text(CONFIG.width / 2, 100, 'BRIEF TATTICO',
+      { fontSize: '36px', color: '#ffffff', fontStyle: 'bold' })
       .setOrigin(0.5).setDepth(51);
     this.briefTesti.push(titolo);
 
-    const sottotitolo = this.add.text(CONFIG.width / 2, 215, 'Settore ' + this.palette.nome + ' · schemi del ' + (this.callbackFine ? 'giorno' : 'record'),
-      { fontSize: '18px', color: '#888888' })
+    const sottotitolo = this.add.text(CONFIG.width / 2, 142,
+      'Settore ' + this.palette.nome + ' · schemi del ' + (this.callbackFine ? 'giorno' : 'record'),
+      { fontSize: '17px', color: '#888888' })
       .setOrigin(0.5).setDepth(51);
     this.briefTesti.push(sottotitolo);
 
-    this.pannello1 = this.creaPannelloDottrina(DOTTRINE.giriStretti, CONFIG.height / 2 - 90);
-    this.pannello2 = this.creaPannelloDottrina(DOTTRINE.fuocoPesante, CONFIG.height / 2 + 110);
+    // 4 pannelli: una tattica per pannello
+    this.pannelli = [];
+    const ys = [262, 390, 518, 646];
+    ELENCO_TATTICHE.forEach((chiave, i) => {
+      this.pannelli.push(this.creaPannelloDottrina(DOTTRINE[chiave], ys[i]));
+    });
 
-    const istruzione = this.add.text(CONFIG.width / 2, CONFIG.height / 2 + 235,
-      'tocca una tattica per decollare', { fontSize: '17px', color: '#888888' })
-      .setOrigin(0.5).setDepth(51);
-    this.briefTesti.push(istruzione);
+    // Tattica sfidante del giorno (vincerci vale +10)
+    const sfidante = DOTTRINE[this.tatticaSfidante];
+    this.briefTesti.push(
+      this.add.text(CONFIG.width / 2, 724,
+        'Sfidante del giorno: ' + sfidante.nome + ' (+10 punti)',
+        { fontSize: '14px', color: '#ffd166', fontStyle: 'bold' })
+        .setOrigin(0.5).setDepth(51));
+
+    this.briefTesti.push(
+      this.add.text(CONFIG.width / 2, 768,
+        'tocca una tattica per decollare',
+        { fontSize: '17px', color: '#888888' })
+        .setOrigin(0.5).setDepth(51));
   }
 
   creaPannelloDottrina(dottrina, y) {
     const gruppo = { dottrina: dottrina, y: y, elementi: [] };
-    const riquadro = this.add.rectangle(CONFIG.width / 2, y, CONFIG.width - 60, 140,
-      0x181233, 1).setStrokeStyle(3, 0x6d4aff, 1).setDepth(51);
-    const titolo = this.add.text(CONFIG.width / 2, y - 42, dottrina.nome,
-      { fontSize: '26px', color: dottrina.colore, fontStyle: 'bold' })
+    const riquadro = this.add.rectangle(CONFIG.width / 2, y, CONFIG.width - 60, 118,
+      0x181233, 1).setStrokeStyle(2, 0x6d4aff, 1).setDepth(51);
+    const titolo = this.add.text(CONFIG.width / 2, y - 36, dottrina.nome,
+      { fontSize: '22px', color: dottrina.colore, fontStyle: 'bold' })
       .setOrigin(0.5).setDepth(52);
-    const r1 = this.add.text(CONFIG.width / 2, y - 4, dottrina.riga1,
-      { fontSize: '17px', color: '#ffffff', fontStyle: 'bold' })
+    const r1 = this.add.text(CONFIG.width / 2, y - 8, dottrina.riga1,
+      { fontSize: '15px', color: '#ffffff', fontStyle: 'bold' })
       .setOrigin(0.5).setDepth(52);
-    const r2 = this.add.text(CONFIG.width / 2, y + 26, dottrina.riga2,
-      { fontSize: '15px', color: '#bbbbcc' })
+    const r2 = this.add.text(CONFIG.width / 2, y + 16, dottrina.riga2,
+      { fontSize: '13px', color: '#bbbbcc' })
       .setOrigin(0.5).setDepth(52);
-    const r3 = this.add.text(CONFIG.width / 2, y + 50, dottrina.riga3,
-      { fontSize: '15px', color: '#bbbbcc' })
+    const r3 = this.add.text(CONFIG.width / 2, y + 38, dottrina.riga3,
+      { fontSize: '13px', color: '#8a8fa8' })
       .setOrigin(0.5).setDepth(52);
     gruppo.elementi = [riquadro, titolo, r1, r2, r3];
     return gruppo;
   }
 
   gestisciToccoBrief(p) {
-    const toccaPannello = (pannello) => {
-      const dentroX = p.worldX > 30 && p.worldX < CONFIG.width - 30;
-      const dentroY = p.worldY > pannello.y - 70 && p.worldY < pannello.y + 70;
-      return dentroX && dentroY;
-    };
-    if (toccaPannello(this.pannello1)) this.selezionaDottrina(DOTTRINE.giriStretti);
-    else if (toccaPannello(this.pannello2)) this.selezionaDottrina(DOTTRINE.fuocoPesante);
+    const dentroX = p.worldX > 30 && p.worldX < CONFIG.width - 30;
+    if (!dentroX) return;
+    for (const pannello of this.pannelli) {
+      if (p.worldY > pannello.y - 59 && p.worldY < pannello.y + 59) {
+        this.selezionaDottrina(pannello.dottrina);
+        return;
+      }
+    }
   }
 
   selezionaDottrina(dottrina) {
     this.dottrina = dottrina;
 
     this.briefSfondo.destroy();
-    [this.pannello1, this.pannello2].forEach((pannello) => {
+    this.pannelli.forEach((pannello) => {
       pannello.elementi.forEach((el) => el.destroy());
     });
     this.briefTesti.forEach((t) => t.destroy());
@@ -308,11 +586,11 @@ class ScenaGioco extends Phaser.Scene {
   // ======================= DIFFICOLTA' =======================
 
   fattoreDifficolta() {
-    return Math.min(1 + this.numeroOnda * 0.05, 2.8);
+    return Math.min(1.18 + this.numeroOnda * 0.048, 2.95);
   }
 
   intervalloOnda() {
-    return Math.max(CONFIG.frequenzaMinima, CONFIG.frequenzaOnda - this.numeroOnda * 42);
+    return Math.max(CONFIG.frequenzaMinima, CONFIG.frequenzaOnda - this.numeroOnda * 36);
   }
 
   // ======================= DISEGNI =======================
@@ -358,49 +636,32 @@ class ScenaGioco extends Phaser.Scene {
     this.numeroOnda += 1;
     this.testoOnda.setText('ONDATA ' + this.numeroOnda + '/' + CONFIG.ondateTotali);
 
-    const r = this.rng();
     const f = this.fattoreDifficolta();
-    const affollamento = this.nemici.length;
+    const desc = this.pianoOndate[this.numeroOnda - 1] ||
+                 { formazione: 'ventaglio', dir: 1, pos: 0.5, n: 4 };
 
-    if (r < 0.28) {
-      for (let i = 0; i < 5; i++) this.creaNemico('drone', 80 + i * 80, -60, f);
-    } else if (r < 0.46) {
-      for (let i = 0; i < 5; i++) {
-        const offset = i < 3 ? i : (4 - i);
-        this.creaNemico('drone', 120 + i * 60, -60 - offset * 55, f);
-      }
-    } else if (r < 0.62) {
-      for (let i = 0; i < 3; i++) this.creaNemico('drone', CONFIG.width / 2 - 60, -60 - i * 70, f);
-      this.creaNemico('tiratore', CONFIG.width / 2 + 80, -220, f);
-    } else if (r < 0.70) {
-      this.creaNemico('kamikaze', 100, -60, f);
-      this.creaNemico('kamikaze', CONFIG.width - 100, -60, f);
-    } else if (r < 0.78) {
-      this.creaNemico('tiratore', 140, -80, f);
-      this.creaNemico('tiratore', CONFIG.width - 140, -140, f);
-    } else {
-      this.creaNemico('incrociatore', CONFIG.width / 2, -80, f);
-      this.creaNemico('drone', 90, -120, f);
-      this.creaNemico('drone', CONFIG.width - 90, -120, f);
-    }
+    this._aggiornaCielo();
+    this.creaFormazione(desc, f);
 
-    if (affollamento < CONFIG.maxNemiciInScena) {
-      if (this.numeroOnda >= 6 && this.numeroOnda % 3 === 0) {
+    // Pressione extra: entra il prima possibile e cresce con l'ondata,
+    // sempre entro il tetto di nemici in scena.
+    if (this.nemici.length < CONFIG.maxNemiciInScena) {
+      if (this.numeroOnda >= 5 && this.numeroOnda % 3 === 0) {
         const rx = 100 + this.rng() * (CONFIG.width - 200);
         this.creaNemico('kamikaze', rx, -80, f);
       }
-      if (this.numeroOnda >= 10 && this.numeroOnda % 2 === 0) {
+      if (this.numeroOnda >= 9 && this.numeroOnda % 2 === 0) {
         this.creaNemico('drone', 80, -120, f);
         this.creaNemico('drone', CONFIG.width - 80, -120, f);
       }
-      if (this.numeroOnda >= 14 && this.numeroOnda % 4 === 0) {
+      if (this.numeroOnda >= 13 && this.numeroOnda % 4 === 0) {
         this.creaNemico('incrociatore', 140, -90, f);
       }
-      if (this.numeroOnda >= 22 && this.numeroOnda % 3 === 0) {
+      if (this.numeroOnda >= 21 && this.numeroOnda % 3 === 0) {
         this.creaNemico('kamikaze', 60, -80, f);
         this.creaNemico('kamikaze', CONFIG.width - 60, -80, f);
       }
-      if (this.numeroOnda >= 26 && this.numeroOnda % 3 === 0) {
+      if (this.numeroOnda >= 25 && this.numeroOnda % 3 === 0) {
         this.creaNemico('tiratore', 100 + this.rng() * (CONFIG.width - 200), -160, f);
       }
     }
@@ -413,10 +674,71 @@ class ScenaGioco extends Phaser.Scene {
     }
   }
 
+  // Le 4 formazioni leggibili (+ ASSEDIO a meta' run). Il tell e' un
+  // banner + un cue audio esistente; il punto debole e' dichiarato
+  // nelle righe del brief.
+  creaFormazione(desc, f) {
+    const W = CONFIG.width;
+    const dir = desc.dir;
+    const n = desc.n;
+
+    if (desc.formazione === 'colonna') {
+      // allineata in verticale: il PERFORANTE la trapassa
+      const x = 90 + desc.pos * (W - 180);
+      for (let i = 0; i < n; i++) this.creaNemico('drone', x, -60 - i * 58, f);
+      this.banner('COLONNA', '#9fd8ff');
+      suonoLampo();
+
+    } else if (desc.formazione === 'ventaglio') {
+      // aperta in orizzontale: il VENTAGLIO la copre tutta
+      for (let i = 0; i < n; i++) {
+        const t = i - (n - 1) / 2;
+        this.creaNemico('drone', W / 2 + t * 60 * dir, -60 - Math.abs(t) * 18, f);
+      }
+      this.banner('VENTAGLIO', '#9fd8ff');
+      suonoLampo();
+
+    } else if (desc.formazione === 'corazzata') {
+      // incrociatore + tiratori: serve il FUOCO PESANTE
+      this.creaNemico('incrociatore', W / 2 - 60 * dir, -100, f);
+      const tiri = n >= 3 ? 2 : 1;
+      for (let i = 0; i < tiri; i++) {
+        this.creaNemico('tiratore', W / 2 + (110 + i * 70) * dir, -180 - i * 70, f);
+      }
+      this.banner('CORAZZATA', '#ffbf69');
+      suonoCampanella();
+
+    } else if (desc.formazione === 'incrociato') {
+      // kamikaze dai due lati + droni: premia i GIRI STRETTI
+      this.creaNemico('kamikaze', dir > 0 ? 80 : W - 80, -60, f);
+      this.creaNemico('kamikaze', dir > 0 ? W - 80 : 80, -120, f);
+      for (let i = 2; i < n; i++) {
+        this.creaNemico('drone', W / 2 + (i - 2) * 90 * dir, -70, f);
+      }
+      this.banner('INCROCIO', '#ff9f1c');
+      suonoCampanella();
+
+    } else {
+      // ASSEDIO (ondata 20): il secondo momento "wow" della run
+      this.creaNemico('incrociatore', W / 2, -100, f);
+      this.creaNemico('tiratore', W / 2 - 120, -190, f);
+      this.creaNemico('tiratore', W / 2 + 120, -250, f);
+      for (let i = 0; i < 4; i++) this.creaNemico('drone', 100 + i * 90, -60 - i * 14, f);
+      this.creaNemico('kamikaze', 100, -140, f);
+      this.creaNemico('kamikaze', W - 100, -140, f);
+      this.banner('ASSEDIO', '#ff4b3e');
+      suonoAllarme();
+      suonoCampanella();
+      this.lampoSchermo(0.26, 240);
+      this.onda(W / 2, 140, 0xff4b3e, 260);
+      if (!this.fxRidotti) this.cameras.main.shake(220, CONFIG.forzaShakeDanno);
+    }
+  }
+
   // ======================= NEMICI =======================
 
   creaNemico(tipo, x, y, f) {
-    const g = this.add.graphics({ x: x, y: y });
+    const g = this.add.graphics({ x: x, y: y }).setDepth(3);
     g.tipo = tipo;
     g.fattore = f;
     const pal = this.palette;
@@ -461,8 +783,10 @@ class ScenaGioco extends Phaser.Scene {
     this.bossSpawnato = true;
     this.testoOnda.setText('IL GUARDIANO');
     suonoAllarme();
+    this._aggiornaCielo();
+    this.onda(CONFIG.width / 2, 120, 0xff4b3e, 320);
 
-    const g = this.add.graphics({ x: CONFIG.width / 2, y: -120 });
+    const g = this.add.graphics({ x: CONFIG.width / 2, y: -120 }).setDepth(3);
     g.tipo = 'boss';
     g.fattore = 1;
     g.vivo = true;
@@ -502,19 +826,24 @@ class ScenaGioco extends Phaser.Scene {
 
   teatroFase() {
     suonoAllarme();
-    const flash = this.add.rectangle(CONFIG.width / 2, CONFIG.height / 2,
-      CONFIG.width, CONFIG.height, 0xffffff, 0.35).setDepth(89);
-    this.tweens.add({
-      targets: flash, alpha: 0, duration: 350,
-      onComplete: () => flash.destroy()
-    });
     if (this.boss && this.boss.vivo) {
+      this.onda(this.boss.x, this.boss.y, 0xff4b3e, 200);
+    }
+    if (!this.fxRidotti) {
+      const flash = this.add.rectangle(CONFIG.width / 2, CONFIG.height / 2,
+        CONFIG.width, CONFIG.height, 0xffffff, 0.35).setDepth(89);
       this.tweens.add({
-        targets: this.boss,
-        alpha: { from: 1, to: 0.15 },
-        duration: 130, yoyo: true, repeat: 3,
-        onComplete: () => { if (this.boss) this.boss.alpha = 1; }
+        targets: flash, alpha: 0, duration: 350,
+        onComplete: () => flash.destroy()
       });
+      if (this.boss && this.boss.vivo) {
+        this.tweens.add({
+          targets: this.boss,
+          alpha: { from: 1, to: 0.15 },
+          duration: 130, yoyo: true, repeat: 3,
+          onComplete: () => { if (this.boss) this.boss.alpha = 1; }
+        });
+      }
     }
   }
 
@@ -572,7 +901,7 @@ class ScenaGioco extends Phaser.Scene {
     let b;
     for (const pb of this.poolProiettiliNemici) if (!pb.active) { b = pb; break; }
     if (!b) {
-      b = this.add.circle(0, 0, 6, 0xff4b3e).setActive(false).setVisible(false);
+      b = this.add.circle(0, 0, 6, 0xff4b3e).setDepth(6).setActive(false).setVisible(false);
       this.poolProiettiliNemici.push(b);
     }
     b.x = e.x; b.y = e.y + 50;
@@ -585,7 +914,7 @@ class ScenaGioco extends Phaser.Scene {
     let b;
     for (const pb of this.poolProiettiliNemici) if (!pb.active) { b = pb; break; }
     if (!b) {
-      b = this.add.circle(0, 0, 6, 0xff4b3e).setActive(false).setVisible(false);
+      b = this.add.circle(0, 0, 6, 0xff4b3e).setDepth(6).setActive(false).setVisible(false);
       this.poolProiettiliNemici.push(b);
     }
     const dx = this.nave.x - x, dy = this.nave.y - y;
@@ -603,15 +932,35 @@ class ScenaGioco extends Phaser.Scene {
 
   spara() {
     if (this.attesaDottrina || this.fineGioco) return;
-    const p = this.prendiProiettile();
-    p.setActive(true).setVisible(true);
-    p.x = this.nave.x; p.y = this.nave.y - 60;
+    const d = this.dottrina;
+    const colpi = d.colpi || 1;
+    const apertura = d.apertura || 0;
+
+    for (let i = 0; i < colpi; i++) {
+      const p = this.prendiProiettile();
+      p.setActive(true).setVisible(true);
+      p.x = this.nave.x;
+      p.y = this.nave.y - 60;
+      if (colpi > 1) {
+        const off = (i - (colpi - 1) / 2) * apertura;
+        p.vx = Math.sin(off) * CONFIG.velocitaProiettile;
+        p.vy = -Math.cos(off) * CONFIG.velocitaProiettile;
+      } else {
+        p.vx = 0;
+        p.vy = -CONFIG.velocitaProiettile;
+      }
+      p.danno = d.danno || 1;
+      p.penetra = d.penetra || 0;
+      p._ultimo = null;
+      if (typeof p.setSize === 'function') p.setSize(d.largoColpo || 6, d.altoColpo || 20);
+      if (typeof p.setFillStyle === 'function') p.setFillStyle(d.coloreColpo || 0xffd166, 1);
+    }
     suonoSparo();
   }
 
   prendiProiettile() {
     for (const p of this.poolProiettili) if (!p.active) return p;
-    const p = this.add.rectangle(0, 0, 6, 20, 0xffd166).setActive(false).setVisible(false);
+    const p = this.add.rectangle(0, 0, 6, 20, 0xffd166).setDepth(6).setActive(false).setVisible(false);
     this.poolProiettili.push(p);
     return p;
   }
@@ -628,8 +977,9 @@ class ScenaGioco extends Phaser.Scene {
   // ======================= EFFETTI =======================
 
   esplosione(x, y, colore) {
+    this.onda(x, y, colore, 90);
     for (let i = 0; i < 12; i++) {
-      const pezzo = this.add.circle(x, y, Phaser.Math.Between(3, 7), colore);
+      const pezzo = this.add.circle(x, y, Phaser.Math.Between(3, 7), colore).setDepth(8);
       const ang = Math.random() * Math.PI * 2;
       const dist = Phaser.Math.Between(40, 110);
       this.tweens.add({
@@ -660,7 +1010,9 @@ class ScenaGioco extends Phaser.Scene {
     if (e.tipo === 'boss') {
       suonoEsplosione();
       suonoEsplosione();
-      this.cameras.main.shake(600, CONFIG.forzaShakeBoss);
+      this.lampoSchermo(0.35, 400);
+      this.onda(e.x, e.y, 0xff9f1c, 340);
+      if (!this.fxRidotti) this.cameras.main.shake(600, CONFIG.forzaShakeBoss);
       for (let i = 0; i < 6; i++) {
         this.time.delayedCall(i * 120, () => {
           this.esplosione(e.x + Phaser.Math.Between(-70, 70), e.y + Phaser.Math.Between(-40, 40), 0xff9f1c);
@@ -688,7 +1040,8 @@ class ScenaGioco extends Phaser.Scene {
     this.testoVite.setText('VITE ' + Math.max(this.vite, 0));
     this.invulnerabile = true;
     suonoColpoSubito();
-    this.cameras.main.shake(250, CONFIG.forzaShakeDanno);
+    this.lampoSchermo(0.10, 160);
+    if (!this.fxRidotti) this.cameras.main.shake(250, CONFIG.forzaShakeDanno);
     this.tweens.add({
       targets: this.nave,
       alpha: { from: 0.2, to: 1 },
@@ -701,19 +1054,15 @@ class ScenaGioco extends Phaser.Scene {
 
   // ======================= PUNTEGGIO COMPOSITO GIORNALIERO =======================
   // Formula firmata (opzione B): ondata/40*60 + vite*10 + bonus tattica max 10.
-  // Il bonus tattica premia chi vince con la tattica piu' difficile
-  // della giornata; il punteggio grezzo del gioco resta invariato.
+  // Il bonus tattica premia chi vince con la tattica sfidante del giorno
+  // (scelta dal seed): +10 con quella, +5 con le altre.
 
   puntiCompositi(vinta) {
     const daOndata = Math.round((this.numeroOnda / CONFIG.ondateTotali) * 60);
     const daVite = Math.max(this.vite, 0) * 10;
     let bonus = 0;
     if (vinta) {
-      // Chiamata approssimata: il giorno favorisce i tattici difensivi
-      // quando i kamikaze sono veloci e i droni larghi (giorni difficili).
-      const difficoltaGiorno = (this.velocitaKamikaze - 0.85) + (this.ampiezzaDrone - 25) / 90;
-      const vintaStretti = this.dottrina.chiave === 'giriStretti';
-      bonus = (difficoltaGiorno >= 0.5) === vintaStretti ? 10 : 5;
+      bonus = (this.dottrina.chiave === this.tatticaSfidante) ? 10 : 5;
     }
     return { daOndata: daOndata, daVite: daVite, bonus: bonus, tot: daOndata + daVite + bonus };
   }
@@ -741,7 +1090,8 @@ class ScenaGioco extends Phaser.Scene {
       punti: comp.tot,
       dettaglio: dettaglio,
       extra: {
-        tattica: this.dottrina.chiave === 'giriStretti' ? 'stretti' : 'pesante',
+        tattica: this.dottrina.chiave,
+        tatticaSfidante: this.tatticaSfidante,
         vite: Math.max(this.vite, 0),
         ondata: this.numeroOnda,
         uccisioni: this.uccisioni,
@@ -761,6 +1111,7 @@ class ScenaGioco extends Phaser.Scene {
     this.fineGioco = true;
     this.fiammaSx.setVisible(false);
     this.fiammaDx.setVisible(false);
+    this.scia.forEach((punto) => punto.setVisible(false));
     if (window.CYS_AUDIO) CYS_AUDIO.ferma();
     suonoSconfitta();
     this.logKillTest();
@@ -781,8 +1132,7 @@ class ScenaGioco extends Phaser.Scene {
     this.add.text(CONFIG.width / 2, CONFIG.height / 2 + 105, 'tocca per riprovare', { fontSize: '18px', color: '#888888' }).setOrigin(0.5).setDepth(91);
     this.time.delayedCall(600, () => {
       this.input.once('pointerdown', () => {
-        // Modalita' motore: la run e' della sfida, niente replay libero
-        if (this.callbackFine) return;
+        if (this.callbackFine) return;        // modalita' motore: niente replay libero
         this.scene.restart();
       });
     });
@@ -792,11 +1142,13 @@ class ScenaGioco extends Phaser.Scene {
     if (this.vittoriaMostrata || this.fineGioco) return;
     this.vittoriaMostrata = true;
     this.fineGioco = true;
+    this.scia.forEach((punto) => punto.setVisible(false));
     if (window.CYS_AUDIO) CYS_AUDIO.ferma();
     const bonusVittoria = 1000;
     const bonusVite = this.vite * 300;
     this.punti += bonusVittoria + bonusVite;
     suonoVittoria();
+    this.lampoSchermo(0.30, 400);
     this.logKillTest();
     this.segnalaFine(true);
     const nuovoRecord = this.registraRecord();
@@ -828,7 +1180,12 @@ class ScenaGioco extends Phaser.Scene {
   update(tempo, delta) {
     const dt = delta / 1000;
 
-    this.stelle.forEach((s) => { s.y += s.velocitaScorrimento * 2; if (s.y > CONFIG.height) s.y = 0; });
+    // Stelle: scorrimento piu' rapido con l'avanzare della run
+    const velCielo = 1 + Math.min(this.numeroOnda * 0.015, 0.6);
+    this.stelle.forEach((s) => {
+      s.y += s.velocita * 2 * velCielo;
+      if (s.y > CONFIG.height + 6) { s.y = -6; s.x = Math.random() * CONFIG.width; }
+    });
 
     if (this.attesaDottrina || this.fineGioco) return;
 
@@ -842,30 +1199,58 @@ class ScenaGioco extends Phaser.Scene {
     }
     this.precedenteXNave = this.nave.x;
 
+    // Scia
+    for (let i = this.scia.length - 1; i > 0; i--) {
+      this.scia[i].x = this.scia[i - 1].x;
+      this.scia[i].y = this.scia[i - 1].y;
+    }
+    this.scia[0].x = this.nave.x;
+    this.scia[0].y = this.nave.y + 66 * this.scalaNave;
+
+    // Fiamme (additive, pulsano)
     const pulsare = 1 + Math.sin(tempo / 60) * 0.35;
     this.fiammaSx.x = this.nave.x - 7 * this.scalaNave; this.fiammaSx.y = this.nave.y + 56 * this.scalaNave;
     this.fiammaDx.x = this.nave.x + 7 * this.scalaNave; this.fiammaDx.y = this.nave.y + 56 * this.scalaNave;
     this.fiammaSx.scaleX = this.fiammaSx.scaleY = 0.8 * pulsare;
     this.fiammaDx.scaleX = this.fiammaDx.scaleY = 0.8 * pulsare;
 
+    // Proiettili del giocatore (danno, ventaglio, perforante)
     this.poolProiettili.forEach((p) => {
       if (!p.active) return;
-      p.y -= CONFIG.velocitaProiettile * dt;
-      if (p.y < -20) { p.setActive(false).setVisible(false); return; }
+      p.x += (p.vx || 0) * dt;
+      p.y += p.vy * dt;
+      if (p.y < -30 || p.x < -30 || p.x > CONFIG.width + 30) {
+        p.setActive(false).setVisible(false);
+        return;
+      }
       for (const e of this.nemici) {
-        if (!e.vivo) continue;
+        if (!e.vivo || e === p._ultimo) continue;
         const dx = p.x - e.x, dy = p.y - e.y;
-        if (dx * dx + dy * dy < (e.raggio + 8) * (e.raggio + 8)) {
-          p.setActive(false).setVisible(false);
-          e.hp -= 1;
+        const rr = e.raggio + 8;
+        if (dx * dx + dy * dy < rr * rr) {
+          e.hp -= (p.danno || 1);
           if (e.tipo === 'boss') this.aggiornaBarraBoss();
-          if (e.hp <= 0) this.uccidiNemico(e);
-          else this.tweens.add({ targets: e, alpha: { from: 0.15, to: 1 }, duration: 90, yoyo: true });
+          if (e.hp <= 0) {
+            this.uccidiNemico(e);
+          } else {
+            this.tweens.add({ targets: e, alpha: { from: 0.15, to: 1 }, duration: 90, yoyo: true });
+            this.onda(p.x, p.y, 0xffffff, 30);
+            suonoColpo();
+          }
+          if ((p.penetra || 0) > 0 && e.vivo) {
+            p.penetra -= 1;
+            p._ultimo = e;
+            if (p.penetra < 0) p.penetra = 0;
+            suonoCatena();
+            break;
+          }
+          p.setActive(false).setVisible(false);
           break;
         }
       }
     });
 
+    // Proiettili nemici
     const raggioNave = this.dottrina.raggioNave;
     this.poolProiettiliNemici.forEach((b) => {
       if (!b.active) return;
@@ -960,20 +1345,16 @@ class ScenaGioco extends Phaser.Scene {
 }
 
 // ======================= AVVIO =======================
-// Doppia vita del file:
-// 1) APERTO DA SOLO (o dalla 1.3 originale su Cloudflare): come sempre.
-// 2) CHIAMATO DAL MOTORE CallYourShot: window.avviaSkyStreak(seed, fine)
-//    incastona il gioco nel <div> del motore e riceve il risultato.
 
 let ISTANZA_SKYSTREAK = null;
 
-window.avviaSkyStreak = function (seed, fine) {
+window.avviaSkyStreak = function (seed, fine, contenitore) {
   // Distruggi una partita precedente, se esiste
   if (ISTANZA_SKYSTREAK) {
     try { ISTANZA_SKYSTREAK.destroy(true); } catch (e) { }
     ISTANZA_SKYSTREAK = null;
   }
-  const contenitore = document.getElementById('corpo-gioco');
+  if (!contenitore) contenitore = document.getElementById('corpo-gioco');
   if (!contenitore) { console.error('[SkyStreak] contenitore corpo-gioco mancante'); return; }
   contenitore.innerHTML = '';
 
@@ -987,16 +1368,11 @@ window.avviaSkyStreak = function (seed, fine) {
       width: CONFIG.width,
       height: CONFIG.height
     },
-    seed: undefined,
-    scene: ScenaGioco,
-    // init() della scena ricevera' questi dati:
-    sceneData: null
+    scene: []
   });
-  // Phaser passa i dati di init con scene.start():
-  const scena = ISTANZA_SKYSTREAK.scene.getScene('gioco');
-  ISTANZA_SKYSTREAK.events.once('ready', function () {
-    ISTANZA_SKYSTREAK.scene.getScene('gioco').scene.restart({ seed: seed, fine: fine });
-  });
+  // seed e callback arrivano alla scena tramite scene.add (Phaser 3):
+  // e' l'unico modo affidabile di passare dati di init al primo avvio.
+  ISTANZA_SKYSTREAK.scene.add('gioco', ScenaGioco, true, { seed: seed, fine: fine });
 };
 
 // Modalita' 1: il file gira da solo (pagina con <div id="gioco">)
