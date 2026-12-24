@@ -1,38 +1,44 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/sequenza/sequenza.js
-   v1.0 — SEQUENZA DI NUMERI (canvas 2D, deterministica dal seed del giorno)
+   v1.1 — SEQUENZA DI NUMERI (canvas 2D, deterministica dal seed del giorno)
    ----------------------------------------------------------------------------
-   Idea del gioco (dall'indirizzo grafico condiviso con gli altri 7):
-   "plancia di carta": fondo crema #F7F1E3 con grana leggera, tessere
-   scanalate, indaco #3B4CCA per la selezione. Sei sequenze per run, 3 vite,
-   tentativi illimitati sulla stessa domanda finche' restano vite.
+   NOVITA' v1.1 — PARAMETRIZZAZIONE DEI TESTI (IT / EN / ES):
+   - Nessun testo visibile hardcoded: ogni frase passa da _S("chiave")
+     (js/stringhe.js) con i segnaposto {n} {c} {t} {i} {p} {k}
+     come il resto del progetto. Chiavi usate: g_seq_* .
+   - La REGOLA mostrata dopo la risposta giusta passa da _regola(it):
+     le espressioni numeriche (+ 3, x 2, +5 / -3) sono universali e
+     restano generate; le descrizioni (fibonacci, quadrati, cubi,
+     differenze, intrecciata, primi) usano chiavi g_seq_reg_*.
+   - _S() ha un fallback italiano locale: se stringhe.js non ha la
+     chiave, il gioco mostra comunque il testo e non una chiave grezza.
+   Nessuna modifica a generatore, validatore, punteggi, contratto.
 
-   GENERATORE (non un archivio di quiz: le domande nascono dal seed):
-   - 9 famiglie di regole: aritmetica, geometrica, alternata (+/-), fibonacci,
-     quadrati/cubi, differenze crescenti, intrecciata, alternata moltiplicativa,
-     numeri primi;
-   - il seed del giorno decide famiglia per ogni livello (1,1,2,2,3,3),
+   v1.0 (invariata):
+   - GENERATORE (non un archivio di quiz): 9 famiglie di regole
+     (aritmetica, alternata, geometrica, fibonacci, quadrati/cubi,
+     differenze crescenti, intrecciata, alternata moltiplicativa, primi);
+     il seed del giorno decide famiglia per livello (1,1,2,2,3,3),
      parametri, ordine delle opzioni e distrattori;
-   - DISTRATTORI PER DERIVAZIONE (mai estratti a caso): si sbaglia "di poco"
-     la regola giusta (risposta +/- passo, +/-1, x1,5...);
-   - VALIDATORE: l'item e' rifiutato se un'altra regola semplice spiega i
-     termini visibili con un proseguimento DIVERSO (niente domande ambigue);
-   - stesso seed = stesse sei domande per tutti i giocatori dello stesso giorno.
+   - DISTRATTORI PER DERIVAZIONE (si sbaglia "di poco" la regola);
+   - VALIDATORE: l'item e' rifiutato se un'altra regola semplice spiega
+     i termini visibili con un proseguimento diverso;
+   - stesso seed = stesse sei domande per tutti i giocatori.
 
    GRAFICA/WOW:
    - fondale pre-renderizzato in cache (carta + grana + righe di quaderno);
    - tessera con gradiente, bisello chiaro/scuro, ombra di contatto;
    - slot "?" con bordo indaco tratteggiato e battito;
-   - risposta giusta: la tessera "vola" nello slot (snap magnetico), lampo
-     caldo, poi la serie si accende a cascata a effetto domino (60 ms/cifra);
+   - risposta giusta: la tessera "vola" nello slot, lampo caldo, poi
+     la serie si accende a cascata a effetto domino (60 ms/cifra);
    - risposta sbagliata: scossa leggera, croce rossa, tessera spenta;
    - EFFETTI_RIDOTTI / prefers-reduced-motion: niente scossa ne' cascata.
-   EFFETTI condivisi via CYS_FX (ripple, flash, pulse) con ponte _fx.
+   EFFETTI via CYS_FX con ponte _ponte.
    AUDIO: solo CYS_AUDIO (colpo, rimbalzo, campanella, catena, scoppio,
    traguardo, morte). Nessun AudioContext qui.
-   HUD: CYS_HUD (fascia 22 px su striscia scura, cosi' i testi chiari restano
-   leggibili sulla carta chiara) con fallback proprio.
+   HUD: CYS_HUD su striscia scura (i testi chiari restano leggibili sulla
+   carta chiara) con fallback proprio.
 
    Contratto:
      window.avviaSequenza(seed, fine [, contenitore])
@@ -40,7 +46,6 @@
                  extra: { corrette, domande, vite, tempo_s, tentativi,
                           livello_max, causa } }
      window.SQ_infoGiorno(seed) -> { nDomande, livelli, famiglie }
-       (per giochi.js: simulazione amici sui dati veri del giorno)
    ============================================================================ */
 (function () {
 
@@ -76,6 +81,81 @@
     }
     return a;
   }
+
+  /* --------------------- testi via stringhe.js (v1.1) -------------------- */
+  var _FALLBACK = {
+    g_seq_hud: "sequenza",
+    g_seq_hud_tempo: "tempo",
+    g_seq_nome: "La Sequenza",
+    g_seq_intro_tit2: "DI NUMERI",
+    g_seq_intro1: "Guarda la serie di numeri.",
+    g_seq_intro2: "Trova la regola che li lega.",
+    g_seq_intro3: "Scegli il numero che viene dopo.",
+    g_seq_meta: "6 sequenze · 3 vite · 4 minuti",
+    g_seq_giorno: "stesso schema per tutti, oggi",
+    g_seq_tocca: "tocca per iniziare",
+    g_seq_domanda: "quale numero completa la serie?",
+    g_seq_riprova: "no: riprova",
+    g_seq_vite_rimaste: "vite rimaste: {n}",
+    g_seq_ok_tit: "SEQUENZE COMPLETE",
+    g_seq_ko_tit: "SEQUENZE FINITE",
+    g_seq_corrette: "{c}/{n} corrette",
+    g_seq_tempo_tent: "in {t} s · {k} tentativi",
+    g_seq_punti: "PUNTI {p}",
+    g_seq_det_v: "tutte le {n} sequenze risolte in {t} s",
+    g_seq_det_m: "fermata alla sequenza {i}/{n}, {c} corrette",
+    g_seq_causa_vite: "vite esaurite",
+    g_seq_causa_tempo: "tempo scaduto",
+    /* nuove: descrizione della regola */
+    g_seq_regola: "regola: {r}",
+    g_seq_reg_fib: "somma degli ultimi due",
+    g_seq_reg_quadrati: "quadrati",
+    g_seq_reg_cubi: "cubi",
+    g_seq_reg_diff: "differenza +1 a ogni passo",
+    g_seq_reg_intrecciata: "due serie alternate (+{p} e +{q})",
+    g_seq_reg_primi: "numeri primi"
+  };
+
+  function _S(chiave, params) {
+    var s = null;
+    if (typeof window.S === "function") {
+      try { s = params ? window.S(chiave, params) : window.S(chiave); } catch (e) { s = null; }
+    } else if (typeof S === "function") {
+      try { s = params ? S(chiave, params) : S(chiave); } catch (e) { s = null; }
+    }
+    if (typeof s === "string" && s !== chiave && s.indexOf("{") < 0) return s;
+    var it = _FALLBACK[chiave];
+    if (it == null) return (typeof s === "string" ? s : chiave);
+    if (!params) return it;
+    return it.replace(/\{(\w+)\}/g, function (m, k) { return params[k] != null ? params[k] : m; });
+  }
+
+  /* traduzione della regola mostrata alla soluzione:
+     - le famiglie con espressione numerica (+ 3, x 2, +5 / -3) restano
+       universali e usano la stringa generata;
+     - le famiglie descrittive usano una chiave di stringhe.js. */
+  var _REG_CHIAVI = {
+    fibonacci: "g_seq_reg_fib",
+    quadrati: "g_seq_reg_quadrati",
+    differenze: "g_seq_reg_diff",
+    primi: "g_seq_reg_primi"
+  };
+  function _regola(it) {
+    if (!it) return "";
+    if (it.famiglia === "quadrati") {
+      return it.regola === "cubi" ? _S("g_seq_reg_cubi") : _S("g_seq_reg_quadrati");
+    }
+    if (it.famiglia === "intrecciata") {
+      /* il generatore salva la regola come "due serie alternate (+p e +q)" */
+      var m = /\(\+(\d+)\s+e\s+\+(\d+)\)/.exec(it.regola || "");
+      if (m) return _S("g_seq_reg_intrecciata", { p: m[1], q: m[2] });
+      return it.regola || "";
+    }
+    var k = _REG_CHIAVI[it.famiglia];
+    if (k) return _S(k);
+    return it.regola || "";
+  }
+
   function _ponte(nome, a, b, c, d) {
     if (!window.CYS_FX) return;
     var f = window.CYS_FX[nome];
@@ -472,7 +552,7 @@
       }
       _rr(x, y, w, h, r); ctx.fill();
 
-      /* bisello claro/scuro */
+      /* bisello chiaro/scuro */
       ctx.save();
       _rr(x, y, w, h, r); ctx.clip();
       ctx.fillStyle = "rgba(255,255,255,0.55)";
@@ -578,26 +658,24 @@
     }
 
     function _disegnaHUD() {
+      ctx.fillStyle = "rgba(30,34,51,0.92)";
+      ctx.fillRect(0, 0, W, 22);
       if (window.CYS_HUD && typeof CYS_HUD.fascia === "function") {
-        /* striscia scura: i testi chiari di CYS_HUD restano leggibili sulla carta */
-        ctx.fillStyle = "rgba(30,34,51,0.92)";
-        ctx.fillRect(0, 0, W, 22);
         var z = CYS_HUD.fascia(ctx, W);
-        CYS_HUD.voce(ctx, z.xo, z.y, "sequenza", (S.idx + 1) + "/" + piano.length);
-        CYS_HUD.centro(ctx, z.xc, z.y, _formattaTempo(SQ_CONFIG.TETTO_TEMPO_S - S.tempo));
+        CYS_HUD.voce(ctx, z.xo, z.y, _S("g_seq_hud"), (S.idx + 1) + "/" + piano.length);
+        if (CYS_HUD.centro) CYS_HUD.centro(ctx, z.xc, z.y, _formattaTempo(SQ_CONFIG.TETTO_TEMPO_S - S.tempo));
+        else CYS_HUD.voce(ctx, z.xc, z.y, _S("g_seq_hud_tempo"), _formattaTempo(SQ_CONFIG.TETTO_TEMPO_S - S.tempo));
         CYS_HUD.vite(ctx, z.xd, z.y, Math.max(S.vite, 0), SQ_CONFIG.VITE, "#3B4CCA");
       } else {
-        ctx.fillStyle = "rgba(30,34,51,0.92)";
-        ctx.fillRect(0, 0, W, 22);
         ctx.font = "bold 13px " + font;
         ctx.fillStyle = "#ffffff";
         ctx.textAlign = "left";
-        ctx.fillText("SEQUENZA " + (S.idx + 1) + "/" + piano.length, 10, 15);
+        ctx.fillText(_S("g_seq_hud").toUpperCase() + " " + (S.idx + 1) + "/" + piano.length, 10, 15);
         ctx.textAlign = "center";
         ctx.fillText(_formattaTempo(SQ_CONFIG.TETTO_TEMPO_S - S.tempo), W / 2, 15);
         ctx.textAlign = "right";
         ctx.fillStyle = "#9fb0ff";
-        ctx.fillText("VITE " + Math.max(S.vite, 0), W - 10, 15);
+        ctx.fillText("\u2665 " + Math.max(S.vite, 0), W - 10, 15);
       }
       ctx.textAlign = "left";
     }
@@ -610,10 +688,10 @@
       ctx.textAlign = "center";
       ctx.fillStyle = "#3B4CCA";
       ctx.font = "bold 15px " + font;
-      ctx.fillText("SEQUENZA", W / 2, 62);
+      ctx.fillText(_S("g_seq_hud").toUpperCase(), W / 2, 62);
       ctx.fillStyle = "rgba(30,34,51,0.55)";
       ctx.font = "13px " + font;
-      ctx.fillText("tocca il numero che continua la serie", W / 2, 82);
+      ctx.fillText(_S("g_seq_domanda"), W / 2, 82);
 
       /* pannello */
       var px = 26, py = 206, pw = W - 52, ph = 168;
@@ -636,14 +714,9 @@
         if (i < 5) {
           var acceso = (S.fase === "ok" && S.cascata >= i);
           var stato = acceso ? "accesa" : "normale";
-          if (acceso) {
-            var g = ctx.createLinearGradient(0, TILE_Y, 0, TILE_Y + TILE_H);
-            /* nessun glow: solo la tessera che si accende */
-          }
           _tessera(x, TILE_Y, TILE_W, TILE_H, it.termini[i], stato);
         } else {
           if (S.fase === "ok") {
-            /* valore volato nello slot */
             _tessera(x, TILE_Y, TILE_W, TILE_H, it.risposta, "giusta");
           } else {
             _tessera(x, TILE_Y, TILE_W, TILE_H, "?", "slot");
@@ -656,20 +729,20 @@
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(59,76,202,0.85)";
         ctx.font = "bold 14px " + font;
-        ctx.fillText("regola: " + it.regola, W / 2, 348);
+        ctx.fillText(_S("g_seq_regola", { r: _regola(it) }), W / 2, 348);
       }
       if (S.fase === "ko" && S.scelto >= 0) {
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(192,57,43,0.9)";
         ctx.font = "bold 14px " + font;
-        ctx.fillText("no: riprova", W / 2, 348);
+        ctx.fillText(_S("g_seq_riprova"), W / 2, 348);
       }
 
-      /* contatore tentativi/vite rimaste in basso */
+      /* vite rimaste in basso */
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(30,34,51,0.45)";
       ctx.font = "12px " + font;
-      ctx.fillText("vite rimaste: " + Math.max(S.vite, 0), W / 2, H - 26);
+      ctx.fillText(_S("g_seq_vite_rimaste", { n: Math.max(S.vite, 0) }), W / 2, H - 26);
 
       /* la tessera in volo (snap magnetico) */
       if (S.volo) {
@@ -701,11 +774,11 @@
       ctx.textAlign = "center";
       ctx.fillStyle = "#1E2233";
       ctx.font = "bold 40px " + font;
-      ctx.fillText("SEQUENZA", W / 2, 250);
+      ctx.fillText(_S("g_seq_nome"), W / 2, 250);
 
       ctx.fillStyle = "#3B4CCA";
       ctx.font = "bold 16px " + font;
-      ctx.fillText("NUMERI E REGOLE", W / 2, 282);
+      ctx.fillText(_S("g_seq_intro_tit2"), W / 2, 282);
 
       /* pannello regole */
       var px = 50, py = 330, pw = W - 100, ph = 190;
@@ -719,19 +792,19 @@
 
       ctx.fillStyle = "#1E2233";
       ctx.font = "15px " + font;
-      ctx.fillText("Guarda i cinque numeri.", W / 2, py + 44);
-      ctx.fillText("Capisci la regola che li lega.", W / 2, py + 70);
-      ctx.fillText("Tocca il numero che continua la serie.", W / 2, py + 96);
+      ctx.fillText(_S("g_seq_intro1"), W / 2, py + 44);
+      ctx.fillText(_S("g_seq_intro2"), W / 2, py + 70);
+      ctx.fillText(_S("g_seq_intro3"), W / 2, py + 96);
       ctx.fillStyle = "rgba(30,34,51,0.6)";
       ctx.font = "13px " + font;
-      ctx.fillText("6 sequenze \u00b7 3 vite \u00b7 4 minuti", W / 2, py + 140);
+      ctx.fillText(_S("g_seq_meta"), W / 2, py + 140);
       ctx.fillStyle = "#3B4CCA";
       ctx.font = "bold 13px " + font;
-      ctx.fillText("stesso schema per tutti, oggi", W / 2, py + 164);
+      ctx.fillText(_S("g_seq_giorno"), W / 2, py + 164);
 
       ctx.fillStyle = "rgba(30,34,51,0.5)";
       ctx.font = "15px " + font;
-      ctx.fillText("tocca per iniziare", W / 2, 590);
+      ctx.fillText(_S("g_seq_tocca"), W / 2, 590);
       ctx.textAlign = "left";
     }
 
@@ -742,19 +815,19 @@
 
       ctx.fillStyle = S.risolto ? "#3B4CCA" : "#c0392b";
       ctx.font = "bold 34px " + font;
-      ctx.fillText(S.risolto ? "SERIE COMPLETA" : "SEQUENZE FINITE", W / 2, 250);
+      ctx.fillText(_S(S.risolto ? "g_seq_ok_tit" : "g_seq_ko_tit"), W / 2, 250);
 
       ctx.fillStyle = "#1E2233";
       ctx.font = "bold 24px " + font;
-      ctx.fillText(S.corrette + "/" + piano.length + " corrette", W / 2, 300);
+      ctx.fillText(_S("g_seq_corrette", { c: S.corrette, n: piano.length }), W / 2, 300);
 
       ctx.fillStyle = "rgba(30,34,51,0.65)";
       ctx.font = "15px " + font;
-      ctx.fillText("in " + Math.round(S.tempo) + " s \u00b7 " + S.tentativi + " tentativi", W / 2, 332);
+      ctx.fillText(_S("g_seq_tempo_tent", { t: Math.round(S.tempo), k: S.tentativi }), W / 2, 332);
 
       ctx.fillStyle = "#8a5a00";
       ctx.font = "bold 16px " + font;
-      ctx.fillText("PUNTI " + _punti().tot, W / 2, 372);
+      ctx.fillText(_S("g_seq_punti", { p: _punti().tot }), W / 2, 372);
       ctx.textAlign = "left";
     }
 
@@ -770,9 +843,8 @@
       S.fineMostrata = true;
       var p = _punti();
       var dett = S.risolto
-        ? "tutte le " + piano.length + " sequenze risolte in " + Math.round(S.tempo) + " s"
-        : "fermata alla sequenza " + (S.idx + 1) + "/" + piano.length +
-          ", " + S.corrette + " corrette";
+        ? _S("g_seq_det_v", { n: piano.length, t: Math.round(S.tempo) })
+        : _S("g_seq_det_m", { i: S.idx + 1, n: piano.length, c: S.corrette });
       if (typeof fine === "function") {
         try {
           fine({
@@ -843,7 +915,7 @@
           t: 0
         };
         _suono("campanella");
-        _ponte("ripple", z.x + z.w / 2, z.y + z.h / 2, z.y, z.h);
+        _ponte("ripple", z.x + z.w / 2, z.y + z.h / 2, "#3B4CCA");
         _ponte("pulse", 1.02, 160);
       } else {
         /* sbagliata: vita persa, si riprova sulla stessa domanda */
@@ -856,7 +928,7 @@
         _ponte("flash", 0.10, 140);
         _ponte("ripple", z.x + z.w / 2, z.y + z.h / 2, "#c0392b");
         if (S.vite <= 0) {
-          S.causa = "vite esaurite";
+          S.causa = _S("g_seq_causa_vite");
           S.risolto = false;
           S.fase = "fine";
           S.tempoFine = 0;
@@ -871,9 +943,9 @@
       if (S.scossa > 0) S.scossa -= dt;
       if (S.lampo > 0) S.lampo -= dt;
 
-      if (S.fase === "gioco" || S.fase === "domanda" || S.fase === "ok" || S.fase === "ko") {
+      if (S.fase === "domanda" || S.fase === "ok" || S.fase === "ko") {
         if (S.tempo >= SQ_CONFIG.TETTO_TEMPO_S) {
-          S.causa = "tempo scaduto";
+          S.causa = _S("g_seq_causa_tempo");
           S.risolto = false;
           S.fase = "fine";
           S.tempoFine = 0;
@@ -987,6 +1059,7 @@
       raf = requestAnimationFrame(frame);
     }
     raf = requestAnimationFrame(frame);
+    void raf;
   }
 
   /* ------------------------------- API ---------------------------------- */
