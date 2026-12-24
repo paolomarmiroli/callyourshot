@@ -1,12 +1,28 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/flyjet/flyjet.js
-   M4.1 v1.4.2 — Fly Jet (pallone aerostatico, seed deterministico)
+   M4.1 v1.4.3 — Fly Jet (pallone aerostatico, seed deterministico)
+   ----------------------------------------------------------------------------
+   NOVITA' v1.4.3:
+   - CIELO PIU' SCURO: gradiente #8FB8DA -> #B3D2E8 -> #E4D7B6 (era
+     #CFEBFF -> #EAF6FF -> #FFF3DC), cosi' gli ostacoli chiari (saetta,
+     fiamma, eliche del drone, monete) restano leggibili.
+     - sole e alone attenuati (alpha 0.55 / 0.40, era 0.95 / 0.75);
+     - nuvolette piu' trasparenti (0.55, era 0.88);
+     - foschia d'orizzonte ridotta (0.25, era 0.55);
+     - canvas.style.background coerente col cielo (#8fb8da).
+   - VITE: confermate 3 (VITE_INIZIALI: 3). Ogni urto (fulmine, fiamma,
+     drone, uccello, suolo) toglie una vita e concede INVULNERABILE_S di
+     respiro; la run finisce a vite <= 0.
+   - CONTRASTO OSTACOLI: bordo chiaro dell'uccello portato a 0.70 e
+     contorno scuro alla saetta (prima era solo chiara sul chiaro).
+   NESSUNA modifica a _generaOstacoliFinoA, _generaMoneteFinoA, gen.rng,
+   gen.rngMonete, FJ_infoPercorso: i numeri delle simulazioni restano identici.
    ----------------------------------------------------------------------------
    NOVITA' v1.4.2 (solo grafica, nessuna regola toccata):
-   - SFONDO CHIARO: cielo a tre fasce (#CFEBFF -> #EAF6FF -> #FFF3DC) con sole
-     e alone in alto a destra, nuvolette in parallasse, citta' pastello su due
-     strati, foschia d'orizzonte.
+   - SFONDO CHIARO: cielo a tre fasce con sole e alone in alto a destra,
+     nuvolette in parallasse, citta' pastello su due strati, foschia
+     d'orizzonte.
    - SUOLO sabbioso in gradiente con strisce che scorrono.
    - OSTACOLI in silhouette scura con bordo chiaro: uccello #242a36, drone
      #2f3648 con cornice, nuvola del fulmine #4a4f6b, saetta con spessore
@@ -59,7 +75,7 @@
     PX_PER_M: 12,                 /* 12 px = 1 m */
     DISTANZA_TRAGUARDO_M: 1500,
     VEL_BASE: 165, VEL_MAX: 250,  /* scorrimento dolce */
-    VITE_INIZIALI: 3,
+    VITE_INIZIALI: 3,             /* 3 VITE (richiesta post-collaudo) */
     TETTO_TEMPO_S: 300,
     INVULNERABILE_S: 2.0,         /* dopo un colpo */
     RAGGIO_COLLISIONE: 9,         /* hitbox piu' piccola del pallone: perdona */
@@ -125,7 +141,7 @@
     canvas.style.display = "block";
     canvas.style.margin = "0 auto";
     canvas.style.touchAction = "none";
-    canvas.style.background = "#cfebff";
+    canvas.style.background = "#8fb8da";   /* v1.4.3: coerente col cielo piu' scuro */
     canvas.style.borderRadius = "12px";
     contenitore.innerHTML = "";
     contenitore.appendChild(canvas);
@@ -523,41 +539,43 @@
         _fondFJ = document.createElement("canvas");
         _fondFJ.width = W; _fondFJ.height = H;
         var fg = _fondFJ.getContext("2d");
+        /* v1.4.3: cielo piu' scuro (#8FB8DA -> #B3D2E8 -> #E4D7B6) per dare
+           contrasto agli ostacoli chiari (saetta, fiamma, eliche, monete) */
         var g = fg.createLinearGradient(0, 0, 0, H);
-        g.addColorStop(0, "#CFEBFF");
-        g.addColorStop(0.52, "#EAF6FF");
-        g.addColorStop(1, "#FFF3DC");
+        g.addColorStop(0, "#8FB8DA");
+        g.addColorStop(0.52, "#B3D2E8");
+        g.addColorStop(1, "#E4D7B6");
         fg.fillStyle = g; fg.fillRect(0, 0, W, H);
-        /* sole in alto a destra con alone a due raggi */
+        /* sole in alto a destra con alone a due raggi (attenuato) */
         var s = fg.createRadialGradient(268, 46, 4, 268, 46, 96);
-        s.addColorStop(0, "rgba(255,255,255,0.95)");
-        s.addColorStop(0.28, "rgba(255,246,214,0.75)");
+        s.addColorStop(0, "rgba(255,255,255,0.55)");
+        s.addColorStop(0.28, "rgba(255,246,214,0.40)");
         s.addColorStop(1, "rgba(255,246,214,0)");
         fg.fillStyle = s;
         fg.beginPath(); fg.arc(268, 46, 96, 0, Math.PI * 2); fg.fill();
       }
       ctx.drawImage(_fondFJ, 0, 0);
 
-      /* nuvolette in parallasse (strato lento) */
+      /* nuvolette in parallasse (strato lento), piu' trasparenti sul cielo scuro */
       var off = (S.distanzaPx * 0.10) % 220;
       for (var i = -1; i < 3; i++) {
         var cx = i * 220 - off + 60;
         var cy = 80 + ((i + 4) % 3) * 54;
-        ctx.fillStyle = "rgba(255,255,255,0.88)";
+        ctx.fillStyle = "rgba(255,255,255,0.55)";
         ctx.beginPath(); ctx.ellipse(cx, cy, 34, 12, 0, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.ellipse(cx + 26, cy + 4, 22, 9, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "rgba(180,214,240,0.55)";
+        ctx.fillStyle = "rgba(160,196,224,0.40)";
         ctx.beginPath(); ctx.ellipse(cx, cy + 8, 36, 6, 0, 0, Math.PI * 2); ctx.fill();
       }
 
       /* citta' lontana in controluce, due strati (pastello sul chiaro) */
-      _disegnaCitta("rgba(150,170,214,0.45)", 0.18, SUOLO_Y, 40, 46, 120);
-      _disegnaCitta("rgba(120,140,190,0.72)", 0.34, SUOLO_Y, 52, 70, 160);
+      _disegnaCitta("rgba(126,146,194,0.48)", 0.18, SUOLO_Y, 40, 46, 120);
+      _disegnaCitta("rgba(98,120,172,0.75)", 0.34, SUOLO_Y, 52, 70, 160);
 
-      /* foschia all'orizzonte: stacca il suolo dal cielo */
+      /* foschia all'orizzonte: stacca il suolo dal cielo, ma lieve */
       var hz = ctx.createLinearGradient(0, SUOLO_Y - 70, 0, SUOLO_Y);
       hz.addColorStop(0, "rgba(255,255,255,0)");
-      hz.addColorStop(1, "rgba(255,255,255,0.55)");
+      hz.addColorStop(1, "rgba(255,255,255,0.25)");
       ctx.fillStyle = hz;
       ctx.fillRect(0, SUOLO_Y - 70, W, 70);
     }
@@ -634,8 +652,8 @@
           ctx.beginPath();
           ctx.ellipse(cxu, cyu, 9, 5, 0, 0, Math.PI * 2);
           ctx.fill();
-          /* bordo chiaro: stacca la sagoma dal cielo */
-          ctx.strokeStyle = "rgba(255,255,255,0.55)";
+          /* bordo chiaro: stacca la sagoma dal cielo (v1.4.3: 0.70) */
+          ctx.strokeStyle = "rgba(255,255,255,0.70)";
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.ellipse(cxu, cyu, 9, 5, 0, 0, Math.PI * 2);
@@ -730,6 +748,11 @@
           ctx.closePath();
           ctx.fillStyle = "rgba(255,238,140," + puls.toFixed(2) + ")";
           ctx.fill();
+          /* v1.4.3: contorno scuro prima dello spessore ciano, cosi' la saetta
+             non sparisce sul cielo chiaro */
+          ctx.strokeStyle = "rgba(150,110,20,0.55)";
+          ctx.lineWidth = 4;
+          ctx.stroke();
           /* spessore ciano + lama bianca */
           ctx.strokeStyle = "rgba(127,231,255,0.55)";
           ctx.lineWidth = 3;
