@@ -1,47 +1,50 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/analogia/analogia.js
-   v1.2 — ANALOGIA DI PAROLE (canvas 2D, deterministica dal seed del giorno)
+   v1.3 — ANALOGIA DI PAROLE (canvas 2D, deterministica dal seed del giorno)
    ----------------------------------------------------------------------------
-   Idea del gioco (dall'indirizzo grafico condiviso con gli altri 7):
-   "lavagna": fondo #1E2233 con grana di gesso, inchiostro #F2F4F8, accento
-   ambra #FFB45C. Sei analogie per run, 3 vite, tentativi illimitati sulla
-   stessa domanda finche' restano vite.
+   NOVITA' v1.3 — PARAMETRIZZAZIONE DEI TESTI (IT / EN / ES):
+   - Nessun testo visibile hardcoded: ogni frase passa da S("chiave")
+     (js/stringhe.js) con i segnaposto {n} {c} {t} {i} {p} {r} {k}
+     come il resto del progetto. Chiavi usate: g_ana_* .
+   - Il nome della relazione mostrato a schermo passa da SR(it.rel):
+     la banca resta in italiano, il display segue la lingua attiva
+     (rifugio / shelter / refugio).
+   - _rel() e _S() sono due micro-guardie: se stringhe.js non ha la
+     chiave (o SR non esiste), si mostra un fallback locale e il gioco
+     non si rompe.
+   Nessuna modifica a banca, generatore, punteggi, contratto.
 
-   NOVITA' v1.2:
-   - BANCA ESTESA a 20 relazioni / ~1000 coppie (circa 50 per relazione).
-   - REFUSI CORRETTI: ROSPE->ROSPO, GHICCIOLO->GHIACCIOLO,
-     CAUCCIO->CAUCCIÙ, GHIACCI->GHIACCIO, RIDE->RIDERE, PENSA->PENSARE,
-     LATTE/BRICK->LATTE/CARTONE; rimosse SOPRACCIGLIO/SUDORE e
-     GUANCIA/ROSSORE (prive di relazione vera).
-   - COMPLETATI i gruppi troncati: "maschile e femminile" (50 coppie) e
-     "strumento e misura" (50 coppie).
-   - CONTROLLO DI UNIVOCITA' (nuovo, importante con gruppi da 50):
-     _preparaGruppo() indicizza per parola e scarta le coppie ambigue.
-     Una coppia e' usabile in diretta solo se la sua parola a ha UN SOLO
-     partner nel gruppo (ALBERO non puo' chiedere RAMO se puo' anche essere
-     TRONCO); in inversa solo se b ha un solo partner. Cosi' "AUTO : ?" non
-     e' piu' una domanda con due risposte giuste.
-   - I distrattori restano derivati dalla stessa relazione, con intruso da
-     un'altra relazione dal livello 2; sempre senza doppioni fra le opzioni.
+   v1.2 (invariata):
+   - BANCA a 20 relazioni / ~1000 coppie (~50 per relazione).
+   - Refusi corretti (ROSPO, GHIACCIOLO, CAUCCIÙ, GHIACCIO, RIDERE, PENSARE,
+     LATTE/CARTONE; rimosse SOPRACCIGLIO/SUDORE e GUANCIA/ROSSORE; GENGIVA
+     al posto della coppia errata CORE/ATTENZIONE).
+   - CONTROLLO DI UNIVOCITA': _preparaGruppo() indicizza per parola e
+     scarta le coppie ambigue (in diretta serve un solo partner di "a",
+     in inversa un solo partner di "b").
+   - Distrattori dalla stessa relazione, intruso dal livello 2, mai
+     doppioni fra le opzioni.
 
    LA BANCA E' STRUTTURATA, NON UN ELENCO DI QUIZ:
-   ogni voce e' una coppia + relazione  { a, b } dentro un gruppo che ha
-   la sua relazione e il suo livello. Da UNA coppia nascono piu' domande:
-   la diretta (A:B :: C:?) e l'inversa (B:A :: D:?). Il seed del giorno
-   decide relazione, coppie, forma (diretta/inversa), ordine delle opzioni
-   e distrattori. Stesso seed = stesse sei domande per tutti i giocatori.
+   ogni voce e' una coppia + relazione dentro un gruppo con relazione e
+   livello. Da UNA coppia nascono la diretta (A:B :: C:?) e l'inversa
+   (B:A :: D:?). Il seed del giorno decide relazione, coppie, forma,
+   ordine delle opzioni e distrattori. Stesso seed = stesse sei domande
+   per tutti i giocatori.
 
    GRAFICA/WOW:
-   - fondale pre-renderizzato (lavagna + grana + riga sottile, zero per frame);
-   - tessere-parola con bordo luminoso quando afferrate e ombra di contatto;
-   - risposta giusta: una CURVA DI BEZIER si disegna in 300 ms dalla scelta
-     allo slot "?", poi FIORISCE in particelle lungo la curva;
-   - risposta sbagliata: croce, scossa leggera, flash;
-   - EFFETTI_RIDOTTI / prefers-reduced-motion: niente scossa, nessuna fioritura.
-   EFFETTI condivisi via CYS_FX (ripple, flash, pulse) con ponte _fx.
-   AUDIO: solo CYS_AUDIO (colpo, campanella, catena, scoppio, traguardo, morte).
-   HUD: CYS_HUD (fascia 22 px; la lavagna e' scura, i testi chiari vanno bene).
+   - fondale pre-renderizzato (lavagna + grana + riga sottile);
+   - tessere-parola con bordo luminoso e ombra di contatto;
+   - risposta giusta: CURVA DI BEZIER in 300 ms dalla scelta allo slot,
+     poi fioritura in particelle lungo la curva;
+   - risposta sbagliata: croce, scossa, flash;
+   - EFFETTI_RIDOTTI / prefers-reduced-motion: niente scossa, nessuna
+     fioritura.
+   EFFETTI via CYS_FX (ripple, flash, pulse) con ponte _ponte.
+   AUDIO: solo CYS_AUDIO (colpo, campanella, catena, scoppio, traguardo,
+   morte).
+   HUD: CYS_HUD (fascia 22 px).
 
    Contratto:
      window.avviaAnalogia(seed, fine [, contenitore])
@@ -82,6 +85,59 @@
     }
     return a;
   }
+
+  /* --------------------- testi via stringhe.js (v1.3) -------------------- */
+  /* _S(chiave, params) chiama S() se c'e'; se la chiave non esiste
+     ripiega sull'italiano locale. Mai una chiave grezza a schermo. */
+  var _FALLBACK = {
+    g_ana_hud: "analogia",
+    g_ana_hud_tempo: "tempo",
+    g_ana_nome: "L'Analogia",
+    g_ana_intro_tit2: "DI PAROLE",
+    g_ana_intro1: "Guarda la coppia di parole.",
+    g_ana_intro2: "Trova la relazione che le lega.",
+    g_ana_intro3: "Scegli la parola che completa l'altra coppia.",
+    g_ana_meta: "6 analogie · 3 vite · 4 minuti",
+    g_ana_giorno: "stesso schema per tutti, oggi",
+    g_ana_tocca: "tocca per iniziare",
+    g_ana_domanda: "quale parola completa la coppia?",
+    g_ana_relazione: "relazione: {r}",
+    g_ana_riprova: "no: riprova",
+    g_ana_vite_rimaste: "vite rimaste: {n}",
+    g_ana_ok_tit: "ANALOGIE COMPLETE",
+    g_ana_ko_tit: "ANALOGIE FINITE",
+    g_ana_corrette: "{c}/{n} corrette",
+    g_ana_tempo_tent: "in {t} s · {k} tentativi",
+    g_ana_punti: "PUNTI {p}",
+    g_ana_det_v: "tutte le {n} analogie risolte in {t} s",
+    g_ana_det_m: "fermata all'analogia {i}/{n}, {c} corrette",
+    g_ana_causa_vite: "vite esaurite",
+    g_ana_causa_tempo: "tempo scaduto"
+  };
+
+  function _S(chiave, params) {
+    var s = null;
+    if (typeof window.S === "function") {
+      try { s = params ? window.S(chiave, params) : window.S(chiave); } catch (e) { s = null; }
+    } else if (typeof S === "function") {
+      try { s = params ? S(chiave, params) : S(chiave); } catch (e) { s = null; }
+    }
+    if (typeof s === "string" && s !== chiave && s.indexOf("{") < 0) return s;
+    var it = _FALLBACK[chiave];
+    if (it == null) return (typeof s === "string" ? s : chiave);
+    if (!params) return it;
+    return it.replace(/\{(\w+)\}/g, function (m, k) { return params[k] != null ? params[k] : m; });
+  }
+
+  /* nome della relazione nella lingua attiva (SR arriva da stringhe.js) */
+  function _rel(nome) {
+    try {
+      if (typeof window.SR === "function") return window.SR(nome);
+      if (typeof SR === "function") return SR(nome);
+    } catch (e) { /* fallback sotto */ }
+    return String(nome);
+  }
+
   function _ponte(nome, a, b, c, d) {
     if (!window.CYS_FX) return;
     var f = window.CYS_FX[nome];
@@ -505,8 +561,7 @@
   /* ------------------------- indice di univocita' ------------------------ */
   /* Per ogni gruppo si contano i partner di ogni parola. Una coppia e'
      usabile come DOMANDA in diretta (A:B :: C:?) solo se C ha un solo B
-     nel gruppo; in inversa solo se B ha un solo A. Cosi' "ALBERO : ?" non
-     e' piu' una domanda con due risposte giuste (RAMO o TRONCO). */
+     nel gruppo; in inversa solo se B ha un solo A. */
   function _preparaGruppo(G) {
     var ia = {}, ib = {}, i, p;
     for (i = 0; i < G.coppie.length; i++) {
@@ -531,9 +586,6 @@
     return cand[Math.floor(r() * cand.length)];
   }
 
-  /* distrattori: parole che occupano LO STESSO POSTO nella stessa relazione
-     (b per la diretta, a per l'inversa), piu' - dal livello 2 - un intruso
-     che viene da un'altra relazione */
   function _distrattori(r, gi, campo, escludi, vietati, liv) {
     var G = BANCA[gi];
     var pool = [], i, v;
@@ -757,11 +809,6 @@
       return Math.min(300, ctx.measureText(testo).width + 34);
     }
 
-    function _daTesto(testo, fs) {
-      ctx.font = "bold " + fs + "px " + font;
-      return String(testo).length;
-    }
-
     /* tessera-parola: stato "normale" | "accesa" | "spenta" | "slot" | "giusta" | "sbagliata" */
     function _parola(cx, cy, testo, stato, fsBase) {
       var fs = fsBase || 22;
@@ -867,20 +914,20 @@
       ctx.fillRect(0, 0, W, 22);
       if (window.CYS_HUD && typeof CYS_HUD.fascia === "function") {
         var z = CYS_HUD.fascia(ctx, W);
-        CYS_HUD.voce(ctx, z.xo, z.y, "analogia", (S.idx + 1) + "/" + piano.length);
+        CYS_HUD.voce(ctx, z.xo, z.y, _S("g_ana_hud"), (S.idx + 1) + "/" + piano.length);
         if (CYS_HUD.centro) CYS_HUD.centro(ctx, z.xc, z.y, _formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo));
-        else CYS_HUD.voce(ctx, z.xc, z.y, "tempo", _formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo));
+        else CYS_HUD.voce(ctx, z.xc, z.y, _S("g_ana_hud_tempo"), _formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo));
         CYS_HUD.vite(ctx, z.xd, z.y, Math.max(S.vite, 0), AN_CONFIG.VITE, "#FFB45C");
       } else {
         ctx.font = "bold 13px " + font;
         ctx.fillStyle = "#ffffff";
         ctx.textAlign = "left";
-        ctx.fillText("ANALOGIA " + (S.idx + 1) + "/" + piano.length, 10, 15);
+        ctx.fillText(_S("g_ana_hud").toUpperCase() + " " + (S.idx + 1) + "/" + piano.length, 10, 15);
         ctx.textAlign = "center";
         ctx.fillText(_formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo), W / 2, 15);
         ctx.textAlign = "right";
         ctx.fillStyle = "#FFB45C";
-        ctx.fillText("VITE " + Math.max(S.vite, 0), W - 10, 15);
+        ctx.fillText("\u2665 " + Math.max(S.vite, 0), W - 10, 15);
       }
       ctx.textAlign = "left";
     }
@@ -892,10 +939,10 @@
       ctx.textAlign = "center";
       ctx.fillStyle = "#FFB45C";
       ctx.font = "bold 15px " + font;
-      ctx.fillText("ANALOGIA", W / 2, 62);
+      ctx.fillText(_S("g_ana_hud").toUpperCase(), W / 2, 62);
       ctx.fillStyle = "rgba(242,244,248,0.55)";
       ctx.font = "13px " + font;
-      ctx.fillText("quale parola completa la coppia?", W / 2, 82);
+      ctx.fillText(_S("g_ana_domanda"), W / 2, 82);
 
       /* riga 1: a : b */
       var wa = Math.max(84, _larghezzaParola(it.a, 22));
@@ -938,19 +985,19 @@
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(255,180,92,0.9)";
         ctx.font = "bold 14px " + font;
-        ctx.fillText("relazione: " + it.rel, W / 2, 372);
+        ctx.fillText(_S("g_ana_relazione", { r: _rel(it.rel) }), W / 2, 372);
       }
       if (S.fase === "ko" && S.scelto >= 0) {
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(255,120,120,0.95)";
         ctx.font = "bold 14px " + font;
-        ctx.fillText("no: riprova", W / 2, 372);
+        ctx.fillText(_S("g_ana_riprova"), W / 2, 372);
       }
 
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(242,244,248,0.42)";
       ctx.font = "12px " + font;
-      ctx.fillText("vite rimaste: " + Math.max(S.vite, 0), W / 2, H - 26);
+      ctx.fillText(_S("g_ana_vite_rimaste", { n: Math.max(S.vite, 0) }), W / 2, H - 26);
     }
 
     /* curva di Bezier + fioritura */
@@ -1013,11 +1060,11 @@
       ctx.textAlign = "center";
       ctx.fillStyle = "#F2F4F8";
       ctx.font = "bold 40px " + font;
-      ctx.fillText("ANALOGIA", W / 2, 250);
+      ctx.fillText(_S("g_ana_nome"), W / 2, 250);
 
       ctx.fillStyle = "#FFB45C";
       ctx.font = "bold 16px " + font;
-      ctx.fillText("DI PAROLE", W / 2, 282);
+      ctx.fillText(_S("g_ana_intro_tit2"), W / 2, 282);
 
       var px = 46, py = 330, pw = W - 92, ph = 200;
       ctx.fillStyle = "rgba(0,0,0,0.35)";
@@ -1030,19 +1077,19 @@
 
       ctx.fillStyle = "#F2F4F8";
       ctx.font = "15px " + font;
-      ctx.fillText("Guarda la coppia di parole.", W / 2, py + 46);
-      ctx.fillText("Trova la relazione che le lega.", W / 2, py + 74);
-      ctx.fillText("Scegli la parola che completa l'altra coppia.", W / 2, py + 102);
+      ctx.fillText(_S("g_ana_intro1"), W / 2, py + 46);
+      ctx.fillText(_S("g_ana_intro2"), W / 2, py + 74);
+      ctx.fillText(_S("g_ana_intro3"), W / 2, py + 102);
       ctx.fillStyle = "rgba(242,244,248,0.6)";
       ctx.font = "13px " + font;
-      ctx.fillText("6 analogie \u00b7 3 vite \u00b7 4 minuti", W / 2, py + 148);
+      ctx.fillText(_S("g_ana_meta"), W / 2, py + 148);
       ctx.fillStyle = "#FFB45C";
       ctx.font = "bold 13px " + font;
-      ctx.fillText("stesso schema per tutti, oggi", W / 2, py + 172);
+      ctx.fillText(_S("g_ana_giorno"), W / 2, py + 172);
 
       ctx.fillStyle = "rgba(242,244,248,0.5)";
       ctx.font = "15px " + font;
-      ctx.fillText("tocca per iniziare", W / 2, 590);
+      ctx.fillText(_S("g_ana_tocca"), W / 2, 590);
       ctx.textAlign = "left";
     }
 
@@ -1053,19 +1100,19 @@
 
       ctx.fillStyle = S.risolto ? "#FFB45C" : "#ff6b6b";
       ctx.font = "bold 34px " + font;
-      ctx.fillText(S.risolto ? "ANALOGIE COMPLETE" : "ANALOGIE FINITE", W / 2, 250);
+      ctx.fillText(_S(S.risolto ? "g_ana_ok_tit" : "g_ana_ko_tit"), W / 2, 250);
 
       ctx.fillStyle = "#F2F4F8";
       ctx.font = "bold 24px " + font;
-      ctx.fillText(S.corrette + "/" + piano.length + " corrette", W / 2, 300);
+      ctx.fillText(_S("g_ana_corrette", { c: S.corrette, n: piano.length }), W / 2, 300);
 
       ctx.fillStyle = "rgba(242,244,248,0.65)";
       ctx.font = "15px " + font;
-      ctx.fillText("in " + Math.round(S.tempo) + " s \u00b7 " + S.tentativi + " tentativi", W / 2, 332);
+      ctx.fillText(_S("g_ana_tempo_tent", { t: Math.round(S.tempo), k: S.tentativi }), W / 2, 332);
 
       ctx.fillStyle = "#FFB45C";
       ctx.font = "bold 16px " + font;
-      ctx.fillText("PUNTI " + _punti().tot, W / 2, 372);
+      ctx.fillText(_S("g_ana_punti", { p: _punti().tot }), W / 2, 372);
       ctx.textAlign = "left";
     }
 
@@ -1081,9 +1128,8 @@
       S.fineMostrata = true;
       var p = _punti();
       var dett = S.risolto
-        ? "tutte le " + piano.length + " analogie risolte in " + Math.round(S.tempo) + " s"
-        : "fermata all'analogia " + (S.idx + 1) + "/" + piano.length +
-          ", " + S.corrette + " corrette";
+        ? _S("g_ana_det_v", { n: piano.length, t: Math.round(S.tempo) })
+        : _S("g_ana_det_m", { i: S.idx + 1, n: piano.length, c: S.corrette });
       if (typeof fine === "function") {
         try {
           fine({
@@ -1158,7 +1204,7 @@
         _ponte("flash", 0.10, 140);
         _ponte("ripple", z.x + z.w / 2, z.y + z.h / 2, "#ff6b6b");
         if (S.vite <= 0) {
-          S.causa = "vite esaurite";
+          S.causa = _S("g_ana_causa_vite");
           S.risolto = false;
           S.fase = "fine";
           S.tempoFine = 0;
@@ -1175,7 +1221,7 @@
 
       if (S.fase === "domanda" || S.fase === "ok" || S.fase === "ko") {
         if (S.tempo >= AN_CONFIG.TETTO_TEMPO_S) {
-          S.causa = "tempo scaduto";
+          S.causa = _S("g_ana_causa_tempo");
           S.risolto = false;
           S.fase = "fine";
           S.tempoFine = 0;
