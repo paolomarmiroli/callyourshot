@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — giochi.js (M5.4.3)
+   CallYourShot — giochi.js (M5.4.4)
    ------------------------------------------------------------
    CONTRATTO DI GIOCO: ogni voce rispetta questa forma.
      id                 : interno, stabile per sempre
@@ -9,6 +9,17 @@
      simulaAmico(seed, amico) -> { risolto, punti, dettaglio, extra? }
    Giochi VERI: sequenza, analogia, hurdles, skystreak,
      brickbreaker, flyjet, poppedbubbles. Nessuno stub.
+   ------------------------------------------------------------
+   M5.4.4: SEQUENZA e ANALOGIA DIVENTANO GIOCHI VERI.
+   - Sequenza (js/sequenza/sequenza.js): generatore dal seed, 9 famiglie
+     di regole, 6 domande, 3 vite. Espone SQ_infoGiorno(seed) ->
+     { nDomande, livelli, famiglie }.
+   - Analogia (js/analogia/analogia.js): banca strutturata per relazione,
+     6 domande, 3 vite. Espone AN_infoGiorno(seed) ->
+     { nDomande, livelli, relazioni }.
+   - _simulaSequenza / _simulaAnalogia usano quei dati veri del giorno
+     (come gia' per Brick Breaker, Fly Jet, Popped Bubbles) e ripiegano
+     su una stima se l'hook non c'e'.
    ------------------------------------------------------------
    M5.4.3: SKY STREAK v2.0 — CANVAS 2D, NIENTE PHASER.
    - _caricaSkyStreak non carica piu' js/skystreak/phaser.min.js
@@ -48,36 +59,6 @@ function _simulaGenerica(seed, amico){
   const colpo=risolto?(rnd()<0.6?1:(rnd()<0.5?2:3)):3;
   return { risolto:risolto, punti:risolto?[0,100,70,50][colpo]:0,
            dettaglio:risolto?S("chiusa_colpo",{n:colpo}):S("colpi_vuoto") };
-}
-
-function _montaSceltaMultipla(contenitore, domandaHTML, valori, indiceGiusto, fine){
-  const ordine=[0,1,2,3];
-  let colpi=0, chiusa=false;
-  const q=document.createElement("div"); q.className="seq"; q.innerHTML=domandaHTML;
-  contenitore.innerHTML=""; contenitore.appendChild(q);
-  const g=document.createElement("div"); g.className="opzioni";
-  ordine.forEach(function(v){
-    const b=document.createElement("button"); b.className="opzione";
-    b.textContent=valori[v]; b.dataset.val=String(v);
-    b.onclick=function(){
-      if(chiusa||b.disabled)return;
-      colpi++;
-      if(v===indiceGiusto){
-        chiusa=true; g.querySelectorAll(".opzione").forEach(function(x){x.disabled=true;});
-        b.classList.add("corretta");
-        fine({risolto:true, punti:[0,100,70,50][colpi], dettaglio:S("chiusa_colpo",{n:colpi})});
-      }else{
-        b.classList.add("sbagliata"); b.disabled=true;
-        if(colpi>=3){
-          chiusa=true;
-          g.querySelectorAll(".opzione").forEach(function(x){x.disabled=true; if(x.dataset.val===String(indiceGiusto))x.classList.add("corretta");});
-          fine({risolto:false, punti:0, dettaglio:S("colpi_vuoto")});
-        }
-      }
-    };
-    g.appendChild(b);
-  });
-  contenitore.appendChild(g);
 }
 
 function _mischia(arr, rnd){
@@ -170,6 +151,66 @@ function _simulaSkyStreak(seed, amico){
   const bonus=risolto?(tattica===sfidante?10:5):0;
   return { risolto:risolto, punti:daOndata+daVite+bonus, dettaglio:dettaglio,
            extra:{ tattica:tattica, tatticaSfidante:sfidante, vite:vite, ondata:ondata } };
+}
+
+/* ---------- SEQUENZA DI NUMERI (v1.0: canvas 2D, generatore dal seed) ---------- */
+let _sqPromessa=null;
+function _caricaSequenza(){
+  if(!_sqPromessa) _sqPromessa=_assicuraAudio().then(function(){ return _caricaScript("js/sequenza/sequenza.js"); })
+    .catch(function(e){ _sqPromessa=null; throw e; });
+  return _sqPromessa;
+}
+function _simulaSequenza(seed, amico){
+  const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+131);
+  let n=6;
+  if(typeof window.SQ_infoGiorno==="function"){
+    try { n = window.SQ_infoGiorno(seed).nDomande || 6; } catch(e) { n = 6; }
+  }
+  const acc=Math.max(0.05, Math.min(0.98, amico.accuratezza||0.6));
+  const corrette=Math.round(n*acc*(0.5+0.5*rnd()));
+  const risolto=corrette>=n;
+  const vite=risolto?Math.max(1,3-Math.floor(rnd()*2)):Math.max(0,Math.floor(rnd()*3));
+  const tempo=Math.round(40+corrette*18+rnd()*30);
+  const punti=Math.round(corrette/n*70)+vite*10;
+  return {
+    risolto:risolto,
+    punti:Math.max(0,Math.min(100,punti)),
+    dettaglio:risolto?("tutte le "+n+" sequenze risolte in "+tempo+" s")
+                     :("fermata alla sequenza "+(corrette+1)+"/"+n),
+    extra:{ corrette:corrette, domande:n, vite:vite, tempo_s:tempo,
+            tentativi:corrette+Math.floor(rnd()*3), livello_max:3,
+            causa:risolto?"":"vite esaurite" }
+  };
+}
+
+/* ---------- ANALOGIA DI PAROLE (v1.0: canvas 2D, banca strutturata) ---------- */
+let _anPromessa=null;
+function _caricaAnalogia(){
+  if(!_anPromessa) _anPromessa=_assicuraAudio().then(function(){ return _caricaScript("js/analogia/analogia.js"); })
+    .catch(function(e){ _anPromessa=null; throw e; });
+  return _anPromessa;
+}
+function _simulaAnalogia(seed, amico){
+  const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+137);
+  let n=6;
+  if(typeof window.AN_infoGiorno==="function"){
+    try { n = window.AN_infoGiorno(seed).nDomande || 6; } catch(e) { n = 6; }
+  }
+  const acc=Math.max(0.05, Math.min(0.98, amico.accuratezza||0.6));
+  const corrette=Math.round(n*acc*(0.5+0.5*rnd()));
+  const risolto=corrette>=n;
+  const vite=risolto?Math.max(1,3-Math.floor(rnd()*2)):Math.max(0,Math.floor(rnd()*3));
+  const tempo=Math.round(40+corrette*18+rnd()*30);
+  const punti=Math.round(corrette/n*70)+vite*10;
+  return {
+    risolto:risolto,
+    punti:Math.max(0,Math.min(100,punti)),
+    dettaglio:risolto?("tutte le "+n+" analogie risolte in "+tempo+" s")
+                     :("fermata all'analogia "+(corrette+1)+"/"+n),
+    extra:{ corrette:corrette, domande:n, vite:vite, tempo_s:tempo,
+            tentativi:corrette+Math.floor(rnd()*3), livello_max:3,
+            causa:risolto?"":"vite esaurite" }
+  };
 }
 
 /* ---------- Hurdles ---------- */
@@ -316,38 +357,50 @@ function _simulaPoppedBubbles(seed, amico){
 
 const REGISTRO_GIOCHI = [
 
-  { /* --- GIOCO DI TEST 1 --- */
+  { /* --- SEQUENZA DI NUMERI (v1.0: canvas 2D, generatore dal seed) --- */
     id:"sequenza",
     nome:S("g_seq_nome"), descrizione:S("g_seq_desc"), teaser:S("g_seq_teaser"),
     monta:function(contenitore, seed, fine){
-      const rnd=_rng(seed);
-      const base=2+Math.floor(rnd()*4), mult=2+Math.floor(rnd()*3), off=1+Math.floor(rnd()*5);
-      const seq=[0,1,2,3].map(function(n){return base*Math.pow(mult,n)+off;});
-      const giusto=base*Math.pow(mult,4)+off;
-      const valori=[giusto, giusto+mult, giusto-mult, seq[3]+Math.max(base,mult)];
-      const ordine=_mischia([0,1,2,3],rnd);
-      _montaSceltaMultipla(contenitore, seq.join(" · ")+" · <b>?</b>", ordine.map(function(i){return valori[i];}), ordine.indexOf(0), fine);
+      contenitore.innerHTML="";
+      contenitore.style.padding="0";
+      contenitore.style.height="auto";
+      const attesa=document.createElement("div"); attesa.className="stub";
+      attesa.textContent=S("g_st_caricamento");
+      contenitore.appendChild(attesa);
+      _caricaSequenza().then(function(){
+        if(typeof window.avviaSequenza==="function"){
+          window.avviaSequenza(seed, fine, contenitore);
+        }else{
+          attesa.textContent="[Sequenza] avviaSequenza non trovata: verificare js/sequenza/sequenza.js";
+        }
+      }).catch(function(e){
+        attesa.textContent="[Sequenza] errore di caricamento: "+e.message;
+      });
     },
-    simulaAmico:function(seed, amico){ return _simulaGenerica(seed, amico); }
+    simulaAmico:function(seed, amico){ return _simulaSequenza(seed, amico); }
   },
 
-  { /* --- GIOCO DI TEST 2 --- */
+  { /* --- ANALOGIA DI PAROLE (v1.0: canvas 2D, banca strutturata) --- */
     id:"analogia",
     nome:S("g_ana_nome"), descrizione:S("g_ana_desc"), teaser:S("g_ana_teaser"),
     monta:function(contenitore, seed, fine){
-      const rnd=_rng(seed);
-      const SET=[
-        {a:"ORSO",b:"TANA",c:"UCCELLO",g:"NIDO",e:["ACQUA","ZAMPA"]},
-        {a:"MEDICO",b:"OSPEDALE",c:"CUOCO",g:"CUCINA",e:["TERMOMETRO","AMBULANZA"]},
-        {a:"NOTTE",b:"BUIO",c:"GIORNO",g:"LUCE",e:["LUNA","SONNO"]},
-        {a:"CHIAVE",b:"PORTA",c:"PASSWORD",g:"ACCOUNT",e:["SERRATURA","DENTE"]}
-      ];
-      const p=SET[Math.floor(rnd()*SET.length)];
-      const valori=[p.g, p.e[0], p.e[1], p.b];
-      const ordine=_mischia([0,1,2,3],rnd);
-      _montaSceltaMultipla(contenitore, p.a+" : "+p.b+"<br>:: "+p.c+" : <b>?</b>", ordine.map(function(i){return valori[i];}), ordine.indexOf(0), fine);
+      contenitore.innerHTML="";
+      contenitore.style.padding="0";
+      contenitore.style.height="auto";
+      const attesa=document.createElement("div"); attesa.className="stub";
+      attesa.textContent=S("g_st_caricamento");
+      contenitore.appendChild(attesa);
+      _caricaAnalogia().then(function(){
+        if(typeof window.avviaAnalogia==="function"){
+          window.avviaAnalogia(seed, fine, contenitore);
+        }else{
+          attesa.textContent="[Analogia] avviaAnalogia non trovata: verificare js/analogia/analogia.js";
+        }
+      }).catch(function(e){
+        attesa.textContent="[Analogia] errore di caricamento: "+e.message;
+      });
     },
-    simulaAmico:function(seed, amico){ return _simulaGenerica(seed, amico); }
+    simulaAmico:function(seed, amico){ return _simulaAnalogia(seed, amico); }
   },
 
   { /* --- HURDLES --- */
