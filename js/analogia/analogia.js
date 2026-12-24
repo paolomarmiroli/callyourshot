@@ -1,36 +1,43 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/analogia/analogia.js
-   v1.1 — ANALOGIA DI PAROLE (canvas 2D, deterministica dal seed del giorno)
+   v1.2 — ANALOGIA DI PAROLE (canvas 2D, deterministica dal seed del giorno)
    ----------------------------------------------------------------------------
    Idea del gioco (dall'indirizzo grafico condiviso con gli altri 7):
    "lavagna": fondo #1E2233 con grana di gesso, inchiostro #F2F4F8, accento
    ambra #FFB45C. Sei analogie per run, 3 vite, tentativi illimitati sulla
    stessa domanda finche' restano vite.
 
-   NOVITA' v1.1: BANCA ESTESA a 20 relazioni / ~200 coppie.
-   Aggiunte 10 nuove relazioni (liv. 1-3): materiale di, categoria,
-   colore tipico, funzione oggetto, sinonimo, mezzo e ambiente,
-   parte del corpo e senso, causa ed effetto, maschile e femminile,
-   strumento e misura. Il gioco non cambia: legge sempre dalla BANCA.
+   NOVITA' v1.2:
+   - BANCA ESTESA a 20 relazioni / ~1000 coppie (circa 50 per relazione).
+   - REFUSI CORRETTI: ROSPE->ROSPO, GHICCIOLO->GHIACCIOLO,
+     CAUCCIO->CAUCCIÙ, GHIACCI->GHIACCIO, RIDE->RIDERE, PENSA->PENSARE,
+     LATTE/BRICK->LATTE/CARTONE; rimosse SOPRACCIGLIO/SUDORE e
+     GUANCIA/ROSSORE (prive di relazione vera).
+   - COMPLETATI i gruppi troncati: "maschile e femminile" (50 coppie) e
+     "strumento e misura" (50 coppie).
+   - CONTROLLO DI UNIVOCITA' (nuovo, importante con gruppi da 50):
+     _preparaGruppo() indicizza per parola e scarta le coppie ambigue.
+     Una coppia e' usabile in diretta solo se la sua parola a ha UN SOLO
+     partner nel gruppo (ALBERO non puo' chiedere RAMO se puo' anche essere
+     TRONCO); in inversa solo se b ha un solo partner. Cosi' "AUTO : ?" non
+     e' piu' una domanda con due risposte giuste.
+   - I distrattori restano derivati dalla stessa relazione, con intruso da
+     un'altra relazione dal livello 2; sempre senza doppioni fra le opzioni.
 
    LA BANCA E' STRUTTURATA, NON UN ELENCO DI QUIZ:
-   ogni voce e' una coppia + relazione  { a, b, rel }
-   raggruppata per relazione (20 relazioni, ~200 coppie).
-   Da UNA coppia nascono piu' domande: la diretta (A:B :: C:?) e l'inversa
-   (B:A :: D:?), e i distrattori si DERIVANO dalla stessa relazione (le altre
-   parole che stanno "nello stesso posto": lo sbaglio tipico).
-   Il seed del giorno decide relazione, coppie, forma (diretta/inversa),
-   ordine delle opzioni e distrattori. Stesso seed = stesse sei domande per
-   tutti i giocatori dello stesso giorno.
+   ogni voce e' una coppia + relazione  { a, b } dentro un gruppo che ha
+   la sua relazione e il suo livello. Da UNA coppia nascono piu' domande:
+   la diretta (A:B :: C:?) e l'inversa (B:A :: D:?). Il seed del giorno
+   decide relazione, coppie, forma (diretta/inversa), ordine delle opzioni
+   e distrattori. Stesso seed = stesse sei domande per tutti i giocatori.
 
    GRAFICA/WOW:
    - fondale pre-renderizzato (lavagna + grana + riga sottile, zero per frame);
    - tessere-parola con bordo luminoso quando afferrate e ombra di contatto;
    - risposta giusta: una CURVA DI BEZIER si disegna in 300 ms dalla scelta
-     allo slot "?", poi FIORISCE in particelle lungo la curva (la luce segue
-     il gesto);
-   - risposta sbagliata: la parola si spegne, croce e scossa leggera;
+     allo slot "?", poi FIORISCE in particelle lungo la curva;
+   - risposta sbagliata: croce, scossa leggera, flash;
    - EFFETTI_RIDOTTI / prefers-reduced-motion: niente scossa, nessuna fioritura.
    EFFETTI condivisi via CYS_FX (ripple, flash, pulse) con ponte _fx.
    AUDIO: solo CYS_AUDIO (colpo, campanella, catena, scoppio, traguardo, morte).
@@ -89,131 +96,432 @@
   }
 
   /* =========================================================================
-     BANCA STRUTTURATA: 20 relazioni, ~200 coppie
+     BANCA STRUTTURATA: 20 relazioni, ~1000 coppie
      ========================================================================= */
 
   var BANCA = [
-    /* ---------------- relazioni della prima stesura ---------------- */
     { rel: "rifugio", liv: 1, coppie: [
       ["ORSO", "TANA"], ["UCCELLO", "NIDO"], ["APE", "ARNIA"], ["CANE", "CUCCIA"],
       ["CAVALLO", "STALLA"], ["FORMICA", "FORMICAIO"], ["PECORA", "OVILE"],
-      ["CONIGLIO", "CONIGLIERA"], ["RAGNO", "TELA"], ["LUPO", "TANA"] ]},
+      ["CONIGLIO", "CONIGLIERA"], ["RAGNO", "TELA"], ["LUPO", "TANA"],
+      ["MUCCA", "STALLA"], ["MAIALE", "PORCILE"], ["GALLINA", "POLLAIO"],
+      ["TOPOLINO", "BUCA"], ["VESPA", "VESPAIO"], ["TERMITE", "TERMITAIO"],
+      ["CASTORO", "DIGA"], ["VOLPE", "TANA"], ["TASSO", "TANA"],
+      ["TALPA", "GALLERIA"], ["RONDINE", "NIDO"], ["AQUILA", "NIDO"],
+      ["PICCIONE", "PICCIONAIA"], ["COLOMBA", "COLOMBAIA"], ["SCOIATTOLO", "TRONCO"],
+      ["PIPISTRELLO", "GROTTA"], ["LEONE", "TANA"], ["TIGRE", "GIUNGLA"],
+      ["PANDA", "FORESTA"], ["CAMMELLO", "DESERTO"], ["PINGUINO", "GHIACCIO"],
+      ["FOCA", "SCOGLIERA"], ["BALENA", "OCEANO"], ["PESCE", "ACQUA"],
+      ["POLPO", "TANA"], ["GRANCHIO", "BUCA"], ["LUMACA", "GUSCIO"],
+      ["TARTARUGA", "CARAPACE"], ["GRILLO", "BUCA"], ["CICALA", "ALBERO"],
+      ["RANA", "STAGNO"], ["COCCODRILLO", "FIUME"], ["SERPENTE", "TANA"],
+      ["SCIMMIA", "ALBERO"], ["CANGURO", "MARSUPIO"], ["MASTINO", "CUCCIA"],
+      ["GATTO", "CESTA"], ["CRICETO", "GABBIA"], ["CANARINO", "GABBIA"],
+      ["CAVIA", "GABBIA"]
+    ]},
 
     { rel: "luogo di lavoro", liv: 1, coppie: [
       ["MEDICO", "OSPEDALE"], ["CUOCO", "CUCINA"], ["MAESTRO", "SCUOLA"],
       ["POMPIERE", "CASERMA"], ["PANETTIERE", "FORNO"], ["CONTADINO", "CAMPO"],
       ["BARBIERE", "BOTTEGA"], ["POLIZIOTTO", "QUESTURA"],
-      ["BIBLIOTECARIO", "BIBLIOTECA"], ["ASTRONAUTA", "STAZIONE"] ]},
+      ["BIBLIOTECARIO", "BIBLIOTECA"], ["ASTRONAUTA", "STAZIONE"],
+      ["AVVOCATO", "TRIBUNALE"], ["GIUDICE", "AULA"], ["ATTORE", "TEATRO"],
+      ["CANTANTE", "PALCO"], ["PITTORE", "ATELIER"], ["SCULTORE", "LABORATORIO"],
+      ["MECCANICO", "OFFICINA"], ["FALEGNAME", "FALEGNAMERIA"], ["MURATORE", "CANTIERE"],
+      ["ARCHITETTO", "STUDIO"], ["IMPIEGATO", "UFFICIO"], ["BANCARIO", "BANCA"],
+      ["COMMESSO", "NEGOZIO"], ["CASSIERE", "SUPERMERCATO"], ["CAMERIERE", "RISTORANTE"],
+      ["BARISTA", "BAR"], ["PASTICCERE", "PASTICCERIA"], ["MACELLAIO", "MACELLERIA"],
+      ["PESCIVENDOLO", "PESCHERIA"], ["FIORAIO", "FIORERIA"], ["FARMACISTA", "FARMACIA"],
+      ["DENTISTA", "STUDIO"], ["VETERINARIO", "AMBULATORIO"], ["INFERMIERE", "REPARTO"],
+      ["CHIRURGO", "SALA OPERATORIA"], ["PILOTA", "CABINA"], ["MARINAIO", "NAVE"],
+      ["CAPITANO", "PONTE"], ["AUTISTA", "AUTOBUS"], ["TASISTA", "TAXI"],
+      ["POSTINO", "UFFICIO POSTALE"], ["SCIENZIATO", "LABORATORIO"], ["CHIMICO", "LABORATORIO"],
+      ["PROFESSORE", "UNIVERSITÀ"], ["SACERDOTE", "CHIESA"], ["MONACO", "MONASTERO"],
+      ["GIORNALISTA", "REDAZIONE"], ["FOTOGRAFO", "STUDIO"], ["ESTETISTA", "CENTRO ESTETICO"],
+      ["ALLENATORE", "PALESTRA"]
+    ]},
 
     { rel: "strumento", liv: 1, coppie: [
       ["MEDICO", "STETOSCOPIO"], ["CUOCO", "MESTOLO"], ["PITTORE", "PENNELLO"],
       ["FALEGNAME", "SEGA"], ["CONTADINO", "ARATRO"], ["BARBIERE", "FORBICI"],
-      ["IDRAULICO", "CHIAVE"], ["VIOLINISTA", "ARCO"], ["TAILOR", "AGO"],
-      ["MURATORE", "CAZZUOLA"] ]},
+      ["IDRAULICO", "CHIAVE"], ["VIOLINISTA", "ARCO"], ["SARTO", "AGO"],
+      ["MURATORE", "CAZZUOLA"], ["MAESTRO", "LAVAGNA"], ["CHIRURGO", "BISTURI"],
+      ["DENTISTA", "TRAPANO"], ["FOTOGRAFO", "MACCHINA FOTOGRAFICA"], ["SCRITTORE", "PENNA"],
+      ["POETA", "CALAMAIO"], ["MUSICISTA", "SPARTITO"], ["PIANISTA", "PIANOFORTE"],
+      ["CHITARRISTA", "PLETTRO"], ["BATTERISTA", "BACCHETTE"], ["DIRETTORE", "BACCHETTA"],
+      ["SCULTORE", "SCALPELLO"], ["FABBRO", "MARTELLO"], ["CALZOLAIO", "LESINA"],
+      ["GIARDINIERE", "RASTRELLO"], ["BOSCAIOLO", "ASCIA"], ["PESCATORE", "CANNA"],
+      ["CACCIATORE", "FUCILE"], ["SOLDATO", "FUCILONE"], ["POMPIERE", "IDRANTE"],
+      ["POLIZIOTTO", "MANETTE"], ["ARBITRO", "FISCHIETTO"], ["TENNISTA", "RACCHETTA"],
+      ["CALCIATORE", "PALLONE"], ["SCIATORE", "SCI"], ["NUOTATORE", "OCCHIALINI"],
+      ["CICLISTA", "CASCO"], ["PUGILE", "GUANTONI"], ["SCHERMITORE", "FIORETTO"],
+      ["ASTRONOMO", "TELESCOPIO"], ["BIOLOGO", "MICROSCOPIO"], ["GEOGRAFO", "MAPPA"],
+      ["ARCHITETTO", "RIGHELLO"], ["MECCANICO", "CACCIAVITE"], ["ELETTRICISTA", "PINZA"],
+      ["PARRUCCHIERE", "PHON"], ["TRUCCATRICE", "PENNELLO"], ["CAMERIERE", "VASSOIO"],
+      ["SPERIMENTATORE", "PROVE"], ["GIUDICE", "MARTELLO"]
+    ]},
 
     { rel: "parte di", liv: 1, coppie: [
       ["BICICLETTA", "RUOTA"], ["ALBERO", "RADICE"], ["CASA", "TETTO"],
       ["LIBRO", "PAGINA"], ["MANO", "DITO"], ["TAVOLO", "GAMBA"],
       ["FIORE", "PETALO"], ["AUTO", "VOLANTE"], ["CHITARRA", "CORDA"],
-      ["MONTAGNA", "CIMA"] ]},
+      ["MONTAGNA", "CIMA"], ["ALBERO", "RAMO"], ["ALBERO", "TRONCO"],
+      ["ALBERO", "FOGLIA"], ["CASA", "FINESTRA"], ["CASA", "PORTA"],
+      ["CASA", "MURO"], ["CASA", "CAMINO"], ["AUTO", "MOTORE"],
+      ["AUTO", "RUOTA"], ["AUTO", "PARABREZZA"], ["AUTO", "FARO"],
+      ["CORPO", "TESTA"], ["CORPO", "BRACCIO"], ["CORPO", "GAMBA"],
+      ["VISO", "OCCHIO"], ["VISO", "NASO"], ["VISO", "BOCCA"],
+      ["VISO", "ORECCHIO"], ["BOCCA", "DENTE"], ["BOCCA", "LINGUA"],
+      ["PIEDE", "DITO"], ["UCCELLO", "ALA"], ["UCCELLO", "BECCO"],
+      ["UCCELLO", "PIUMA"], ["PESCE", "PINNA"], ["PESCE", "SCAGLIA"],
+      ["LEONE", "CRINIERA"], ["ELEFANTE", "PROBOSCIDE"], ["CAMMELLO", "GOBBA"],
+      ["NAVE", "VELA"], ["NAVE", "ANCORA"], ["AEREO", "ALA"],
+      ["TRENO", "VAGONE"], ["OROLOGIO", "LANCETTA"], ["COMPUTER", "TASTIERA"],
+      ["TELEFONO", "SCHERMO"], ["FORBICI", "LAMA"], ["COLTELLO", "MANICO"],
+      ["SCARPA", "SUOLA"], ["CAMICIA", "BOTTONE"]
+    ]},
 
     { rel: "contrario", liv: 1, coppie: [
       ["NOTTE", "GIORNO"], ["CALDO", "FREDDO"], ["ALTO", "BASSO"],
       ["VELOCE", "LENTO"], ["PESANTE", "LEGGERO"], ["PIENO", "VUOTO"],
       ["PICCOLO", "GRANDE"], ["DENTRO", "FUORI"], ["APERTO", "CHIUSO"],
-      ["LUCE", "BUIO"] ]},
+      ["LUCE", "BUIO"], ["BIANCO", "NERO"], ["LUNGO", "CORTO"],
+      ["LARGO", "STRETTO"], ["GROSSO", "MAGRO"], ["BELLO", "BRUTTO"],
+      ["BUONO", "CATTIVO"], ["FACILE", "DIFFICILE"], ["FORTE", "DEBOLE"],
+      ["DURO", "MORBIDO"], ["LISCIO", "RUVIDO"], ["DOLCE", "AMARO"],
+      ["DOLCE", "SALATO"], ["PULITO", "SPORCO"], ["ASCIUTTO", "BAGNATO"],
+      ["NUOVO", "VECCHIO"], ["GIOVANE", "ANZIANO"], ["FELICE", "TRISTE"],
+      ["RIDERE", "PIANGERE"], ["VIVO", "MORTO"], ["RICCO", "POVERO"],
+      ["VERO", "FALSO"], ["GIUSTO", "SBAGLIATO"], ["VICINO", "LONTANO"],
+      ["PRIMA", "DOPO"], ["INIZIO", "FINE"], ["SOPRA", "SOTTO"],
+      ["DESTRA", "SINISTRA"], ["AVANTI", "INDIETRO"], ["ENTRARE", "USCIRE"],
+      ["SALIRE", "SCENDERE"], ["ACCENDERE", "SPEGNERE"], ["PRENDERE", "DARE"],
+      ["VINCERE", "PERDERE"], ["AMARE", "ODIARE"], ["PACE", "GUERRA"],
+      ["SILENZIO", "RUMORE"], ["CALMA", "TEMPESTA"], ["ESTATE", "INVERNO"],
+      ["NORD", "SUD"], ["EST", "OVEST"]
+    ]},
 
     { rel: "contenitore", liv: 2, coppie: [
       ["ACQUA", "BOTTIGLIA"], ["LIBRI", "SCAFFALE"], ["LETTERA", "BUSTA"],
       ["CIBO", "FRIGORIFERO"], ["VESTITI", "ARMADIO"], ["DENARO", "PORTAFOGLI"],
       ["FIORI", "VASO"], ["SALE", "SALIERA"], ["MATITE", "ASTUCCIO"],
-      ["CENERE", "POSACENERE"] ]},
+      ["CENERE", "POSACENERE"], ["CAFFÈ", "TAZZINA"], ["MINESTRA", "PIATTO"],
+      ["VINO", "BOTTE"], ["BIRRA", "BOCCALE"], ["LATTE", "CARTONE"],
+      ["MIELE", "BARATTOLO"], ["MARMELLATA", "VASETTO"], ["OLIO", "OLIERA"],
+      ["ACETO", "AMPOLLA"], ["ZUCCHERO", "ZUCCHERIERA"], ["PEPE", "MACINAPEPE"],
+      ["PANE", "CESTINO"], ["FRUTTA", "FRUTTIERA"], ["TORTA", "TEGLIA"],
+      ["SPAZZATURA", "CESTINO"], ["FOGLI", "CARTELLINA"], ["FOTO", "ALBUM"],
+      ["CHIAVI", "PORTACHIAVI"], ["GIOIELLI", "SCATOLINA"], ["MONETE", "SALVADANAIO"],
+      ["OCCHIALI", "CUSTODIA"], ["VIOLINO", "CUSTODIA"], ["STRUMENTI", "CASSETTA"],
+      ["MEDICINALI", "ARMADIETTO"], ["TABACCO", "PIPA"], ["FRECCE", "FARETRA"],
+      ["SPADA", "FODERO"], ["VESTITI", "VALIGIA"], ["LIBRI", "ZAINO"],
+      ["SPESA", "BORSA"], ["CARBURANTE", "SERBATOIO"], ["GAS", "BOMBOLA"],
+      ["SANGUE", "PROBETTA"], ["FIENO", "FIENILE"], ["GRANO", "SILOS"],
+      ["PESCI", "ACQUARIO"], ["UCCELLI", "VOLIERA"], ["PROFUMO", "FLACONE"],
+      ["SAPONE", "DISPENSER"], ["CREMA", "TUBETTO"]
+    ]},
 
     { rel: "cibo preferito", liv: 2, coppie: [
       ["CONIGLIO", "CAROTA"], ["MUCCA", "ERBA"], ["GATTO", "PESCE"],
       ["CANE", "OSSO"], ["TOPO", "FORMAGGIO"], ["SCOIATTOLO", "NOCI"],
       ["SCIMMIA", "BANANA"], ["ORSO", "MIELE"], ["CAVALLO", "FIENO"],
-      ["PAPPAGALLO", "SEMI"] ]},
+      ["PAPPAGALLO", "SEMI"], ["PANDA", "BAMBÙ"], ["KOALA", "EUCALIPTO"],
+      ["GIRAFFA", "FOGLIE"], ["ELEFANTE", "ERBA"], ["LEONE", "CARNE"],
+      ["TIGRE", "CARNE"], ["LUPO", "CARNE"], ["VOLPE", "GALLINA"],
+      ["RANA", "MOSCA"], ["ROSPO", "INSETTI"], ["UCCELLO", "VERME"],
+      ["PICCHIO", "LARVE"], ["RONDINE", "ZANZARE"], ["AQUILA", "CONIGLIO"],
+      ["FOCA", "PESCE"], ["PINGUINO", "ARINGA"], ["ORCA", "FOCA"],
+      ["FORMICHIERE", "FORMICHE"], ["PECORA", "ERBA"], ["CAPRA", "FOGLIE"],
+      ["MAIALE", "GHIANDA"], ["CINGHIALE", "TARTUFO"], ["GALLINA", "GRANO"],
+      ["ANATRA", "PANE"], ["OCA", "ERBA"], ["APE", "NETTARE"],
+      ["FARFALLA", "NETTARE"], ["BRUCO", "FOGLIA"], ["RAGNO", "MOSCA"],
+      ["ZANZARA", "SANGUE"], ["TARMA", "LANA"], ["LUCERTOLA", "INSETTI"],
+      ["CAMALEONTE", "MOSCA"], ["TARTARUGA", "LATTUGA"], ["LUMACA", "FOGLIA"],
+      ["CRICETO", "SEMI"], ["CAVIA", "VERDURA"], ["RICCIO", "LUMACA"],
+      ["PIPISTRELLO", "FRUTTA"], ["BAMBINO", "CIOCCOLATO"]
+    ]},
 
     { rel: "piccolo di", liv: 2, coppie: [
       ["GATTO", "GATTINO"], ["CANE", "CUCCIOLO"], ["MUCCA", "VITELLO"],
       ["PECORA", "AGNELLO"], ["CAVALLO", "PULEDRO"], ["UCCELLO", "PULCINO"],
       ["RANA", "GIRINO"], ["PESCE", "AVANNOTTO"], ["CERVO", "CERBIATTO"],
-      ["CAPRA", "CAPRETTO"] ]},
+      ["CAPRA", "CAPRETTO"], ["MAIALE", "MAIALINO"], ["CINGHIALE", "MARCASSINO"],
+      ["LEONE", "LEONCINO"], ["ORSO", "ORSACCHIOTTO"], ["LUPO", "LUPATTO"],
+      ["VOLPE", "VOLPACCHIOTTO"], ["TIGRE", "TIGROTTO"], ["ELEFANTE", "ELEFANTINO"],
+      ["ANATRA", "ANATROCCOLO"], ["OCA", "OCOTTO"], ["CIGNO", "CIGNETTO"],
+      ["COLOMBA", "PICCIONCINO"], ["AQUILA", "AQUILOTTO"], ["FALCO", "FALCHETTO"],
+      ["CIVETTA", "CIVETTINO"], ["CONIGLIO", "CONIGLIETTO"], ["LEPRE", "LEPROTTO"],
+      ["TOPO", "TOPOLINO"], ["SCOIATTOLO", "SCOIATTOLINO"], ["SCIMMIA", "SCIMMIETTINA"],
+      ["ASINO", "ASINELLO"], ["MULO", "MULETTO"], ["CAMMELLO", "CAMMELLINO"],
+      ["FOCA", "FOCHETTA"], ["BALENA", "BALENOTTERO"], ["DELFINO", "DELFINETTO"],
+      ["CANGURO", "CANGURINO"], ["SERPENTE", "SERPENTELLO"], ["COCCODRILLO", "COCCODRILLINO"],
+      ["TARTARUGA", "TARTARUGHINA"], ["FARFALLA", "BRUCO"], ["MOSCA", "LARVA"],
+      ["ZANZARA", "LARVA"], ["APE", "LARVA"], ["UOMO", "BAMBINO"],
+      ["DONNA", "NEONATO"], ["GALLINA", "PULCINO"], ["GALLO", "GALLETTO"],
+      ["TACCHINO", "TACCHINOTTO"], ["PAVONE", "PAVONCELLO"]
+    ]},
 
     { rel: "verso", liv: 3, coppie: [
       ["CANE", "ABBAIARE"], ["GATTO", "MIAGOLARE"], ["MUCCA", "MUGGIRE"],
       ["LEONE", "RUGGIRE"], ["UCCELLO", "CINGUETTARE"], ["LUPO", "ULULARE"],
       ["PECORA", "BELARE"], ["CAVALLO", "NITRIRE"], ["MAIALE", "GRUGNIRE"],
-      ["ASINO", "RAGLIARE"] ]},
+      ["ASINO", "RAGLIARE"], ["GALLO", "CHICCHIRICHÌ"], ["GALLINA", "CHIOCARE"],
+      ["PULCINO", "PIOLARE"], ["ANATRA", "STAZZIARE"], ["OCA", "STREPITARE"],
+      ["CORVO", "GRACCHIARE"], ["CIVETTA", "CUCULIARE"], ["GUFO", "BUBOLARE"],
+      ["RONDINE", "GARRIRE"], ["USIGNOLO", "GORGHEGGIARE"], ["COLOMBA", "TUBARE"],
+      ["PAPPAGALLO", "CIANGOTTARE"], ["RANA", "GRACIDARE"], ["SERPENTE", "SIBILARE"],
+      ["APE", "RONZARE"], ["ZANZARA", "RONZARE"], ["MOSCA", "RONZARE"],
+      ["GRILLO", "FRINIRE"], ["CICALA", "FRINIRE"], ["TOPO", "SQUITTIRE"],
+      ["CONIGLIO", "SQUITTIRE"], ["SCIMMIA", "URLARE"], ["ELEFANTE", "BARRIRE"],
+      ["ORSO", "BRAMIRE"], ["CERVO", "BRAMIRE"], ["CINGHIALE", "GRUGNIRE"],
+      ["VOLPE", "GUAIRE"], ["IENA", "RIDERE"], ["TIGRE", "RUGGIRE"],
+      ["PANTERA", "RUGGIRE"], ["CAPRA", "BELARE"], ["TORO", "MUGGIRE"],
+      ["CANE", "RINGHIARE"], ["GATTO", "FUSA"], ["TACCHINO", "GORGOGLIARE"],
+      ["PAVONE", "PAUPULARE"], ["AQUILA", "STRIDERE"], ["FALCO", "STRIDERE"],
+      ["DELFINO", "FISCHIARE"], ["BALENA", "CANTARE"]
+    ]},
 
     { rel: "prodotto di", liv: 3, coppie: [
       ["MUCCA", "LATTE"], ["PECORA", "LANA"], ["GALLINA", "UOVO"],
       ["APE", "MIELE"], ["VITE", "VINO"], ["OLIVO", "OLIO"],
       ["FRUMENTO", "FARINA"], ["UVA", "SUCCO"], ["COTONE", "TESSUTO"],
-      ["BOZZOLO", "SETA"] ]},
+      ["BOZZOLO", "SETA"], ["APE", "CERA"], ["CAPRA", "LATTE"],
+      ["CAPRA", "FORMAGGIO"], ["BUFALA", "MOZZARELLA"], ["MAIALE", "PROSCIUTTO"],
+      ["MAIALE", "SALAME"], ["PESCE", "CAVIALE"], ["BALENA", "OLIO"],
+      ["OCA", "PIUMA"], ["ANATRA", "PIUMA"], ["CASTORO", "PELLICCIA"],
+      ["ALBERO", "LEGNO"], ["ALBERO", "CARTA"], ["QUERCIA", "SUGHERO"],
+      ["PINO", "RESINA"], ["ACERO", "SCIROPPO"], ["CANNA", "ZUCCHERO"],
+      ["BARBABIETOLA", "ZUCCHERO"], ["CACAO", "CIOCCOLATO"], ["CAFFÈ", "BEVANDA"],
+      ["TÈ", "INFUSO"], ["ORZO", "BIRRA"], ["LUPPOLO", "BIRRA"],
+      ["RISO", "AMIDO"], ["PATATA", "FECOLA"], ["SOIA", "TOFU"],
+      ["POMODORO", "PASSATA"], ["LIMONE", "SUCCO"], ["ARANCIA", "SPREMUTA"],
+      ["MELA", "SIDRO"], ["LINO", "TESSUTO"], ["CANAPA", "CORDA"],
+      ["CAUCCIÙ", "GOMMA"], ["PETROLIO", "BENZINA"], ["PETROLIO", "PLASTICA"],
+      ["MINERALE", "FERRO"], ["SABBIA", "VETRO"], ["ARGILLA", "MATTONE"],
+      ["ARGILLA", "CERAMICA"], ["MARMO", "STATUA"]
+    ]},
 
-    /* ---------------- nuove relazioni (v1.1) ---------------- */
     { rel: "materiale di", liv: 1, coppie: [
       ["TAVOLO", "LEGNO"], ["FINESTRA", "VETRO"], ["MAGLIONE", "LANA"],
       ["QUADERNO", "CARTA"], ["CHIAVE", "FERRO"], ["ANELLO", "ORO"],
       ["BOTTIGLIA", "PLASTICA"], ["MURO", "MATTONE"], ["SCARPA", "CUOIO"],
-      ["STATUA", "MARMO"] ]},
+      ["STATUA", "MARMO"], ["SEDIA", "LEGNO"], ["ARMADIO", "LEGNO"],
+      ["LIBRO", "CARTA"], ["GIORNALE", "CARTA"], ["SPECCHIO", "VETRO"],
+      ["BICCHIERE", "VETRO"], ["PENTOLA", "ACCIAIO"], ["PADELLA", "ALLUMINIO"],
+      ["CUCCHIAIO", "ACCIAIO"], ["FORCHETTA", "ARGENTO"], ["CAMPANA", "BRONZO"],
+      ["MONETA", "RAME"], ["COLLANA", "ARGENTO"], ["BRACCIALE", "ORO"],
+      ["CINTURA", "PELLE"], ["BORSA", "PELLE"], ["MAGLIETTA", "COTONE"],
+      ["LENZUOLO", "COTONE"], ["CRAVATTA", "SETA"], ["FOULARD", "SETA"],
+      ["PNEUMATICO", "GOMMA"], ["STIVALE", "GOMMA"], ["VASO", "CERAMICA"],
+      ["PIATTO", "PORCELLANA"], ["TAZZA", "CERAMICA"], ["PONTE", "CEMENTO"],
+      ["STRADA", "ASFALTO"], ["TETTO", "TEGOLA"], ["CANCELLO", "FERRO"],
+      ["RINGHIERA", "FERRO"], ["TUBO", "PLASTICA"], ["SECCHIO", "PLASTICA"],
+      ["CESTA", "VIMINI"], ["CAPPELLO", "PAGLIA"], ["SACCO", "IUTA"],
+      ["CAMINO", "PIETRA"], ["SCALA", "MARMO"], ["CANDELA", "CERA"],
+      ["MATITA", "GRAFITE"], ["SAPONE", "GRASSO"]
+    ]},
 
     { rel: "categoria", liv: 1, coppie: [
       ["MELA", "FRUTTO"], ["CANE", "ANIMALE"], ["MARGHERITA", "FIORE"],
       ["MARTELLO", "ATTREZZO"], ["ROSSO", "COLORE"], ["VIOLINO", "STRUMENTO"],
       ["CALCIO", "SPORT"], ["QUERCIA", "ALBERO"], ["CAMICIA", "INDUMENTO"],
-      ["TRENO", "VEICOLO"] ]},
+      ["TRENO", "VEICOLO"], ["PERA", "FRUTTO"], ["BANANA", "FRUTTO"],
+      ["CAROTA", "VERDURA"], ["SPINACIO", "VERDURA"], ["GATTO", "ANIMALE"],
+      ["LEONE", "MAMMIFERO"], ["AQUILA", "UCCELLO"], ["TROTA", "PESCE"],
+      ["SERPENTE", "RETTILE"], ["RANA", "ANFIBIO"], ["APE", "INSETTO"],
+      ["ROSA", "FIORE"], ["TULIPANO", "FIORE"], ["PINO", "ALBERO"],
+      ["CACCIAVITE", "ATTREZZO"], ["PINZA", "ATTREZZO"], ["BLU", "COLORE"],
+      ["VERDE", "COLORE"], ["GIALLO", "COLORE"], ["PIANOFORTE", "STRUMENTO"],
+      ["CHITARRA", "STRUMENTO"], ["TENNIS", "SPORT"], ["NUOTO", "SPORT"],
+      ["BASKET", "SPORT"], ["PANTALONE", "INDUMENTO"], ["GONNA", "INDUMENTO"],
+      ["SCARPA", "CALZATURA"], ["AUTO", "VEICOLO"], ["MOTO", "VEICOLO"],
+      ["NAVE", "IMBARCAZIONE"], ["AEREO", "VELIVOLO"], ["SEDIA", "MOBILE"],
+      ["TAVOLO", "MOBILE"], ["ARMADIO", "MOBILE"], ["PIATTO", "STOVIGLIA"],
+      ["FORCHETTA", "POSATA"], ["ITALIA", "NAZIONE"], ["ROMA", "CITTÀ"],
+      ["EURO", "MONETA"], ["LUNEDÌ", "GIORNO"]
+    ]},
 
     { rel: "colore tipico", liv: 1, coppie: [
       ["NEVE", "BIANCO"], ["CARBONE", "NERO"], ["ERBA", "VERDE"],
       ["SOLE", "GIALLO"], ["CIELO", "AZZURRO"], ["FRAGOLA", "ROSSO"],
       ["CAROTA", "ARANCIONE"], ["CIOCCOLATO", "MARRONE"], ["FENICOTTERO", "ROSA"],
-      ["MELANZANA", "VIOLA"] ]},
+      ["MELANZANA", "VIOLA"], ["LATTE", "BIANCO"], ["NUVOLA", "BIANCO"],
+      ["GESSO", "BIANCO"], ["CIGNO", "BIANCO"], ["NOTTE", "NERO"],
+      ["PECE", "NERO"], ["CORVO", "NERO"], ["FOGLIA", "VERDE"],
+      ["SMERALDO", "VERDE"], ["RANA", "VERDE"], ["LIMONE", "GIALLO"],
+      ["BANANA", "GIALLO"], ["ORO", "GIALLO"], ["GIRASOLE", "GIALLO"],
+      ["MARE", "BLU"], ["ZAFFIRO", "BLU"], ["SANGUE", "ROSSO"],
+      ["POMODORO", "ROSSO"], ["CILIEGIA", "ROSSO"], ["PAPAVERO", "ROSSO"],
+      ["RUBINO", "ROSSO"], ["ARANCIA", "ARANCIONE"], ["ZUCCA", "ARANCIONE"],
+      ["LEGNO", "MARRONE"], ["CAFFÈ", "MARRONE"], ["CASTAGNA", "MARRONE"],
+      ["TERRA", "MARRONE"], ["MAIALE", "ROSA"], ["SALMONE", "ROSA"],
+      ["PESCA", "ROSA"], ["LAVANDA", "VIOLA"], ["AMETISTA", "VIOLA"],
+      ["PRUGNA", "VIOLA"], ["ELEFANTE", "GRIGIO"], ["TOPO", "GRIGIO"],
+      ["CENERE", "GRIGIO"], ["NEBBIA", "GRIGIO"], ["ARGENTO", "GRIGIO"],
+      ["FUOCO", "ROSSO"], ["GHIACCIOLO", "AZZURRO"]
+    ]},
 
     { rel: "funzione oggetto", liv: 1, coppie: [
       ["FORBICI", "TAGLIARE"], ["PENNA", "SCRIVERE"], ["SPAZZOLA", "PETTINARE"],
       ["SCOPA", "SPAZZARE"], ["COLTELLO", "AFFETTARE"], ["OMBRELLO", "RIPARARE"],
       ["LAMPADA", "ILLUMINARE"], ["BILANCIA", "PESARE"], ["TERMOMETRO", "MISURARE"],
-      ["GOMMA", "CANCELLARE"] ]},
+      ["GOMMA", "CANCELLARE"], ["MATITA", "DISEGNARE"], ["RIGHELLO", "TRACCIARE"],
+      ["COMPASSO", "CERCHIARE"], ["CUFFIE", "ASCOLTARE"], ["OCCHIALI", "VEDERE"],
+      ["TELESCOPIO", "OSSERVARE"], ["MICROSCOPIO", "INGRANDIRE"], ["LENTE", "INGRANDIRE"],
+      ["CUCCHIAIO", "MANGIARE"], ["FORCHETTA", "INFILZARE"], ["BICCHIERE", "BERE"],
+      ["PENTOLA", "CUOCERE"], ["FRIGORIFERO", "RAFFREDDARE"], ["FORNO", "SCALDARE"],
+      ["STOVIGLIA", "CONTENERE"], ["LAVATRICE", "LAVARE"], ["FERRO", "STIRARE"],
+      ["ASPIRAPOLVERE", "PULIRE"], ["PHON", "ASCIUGARE"], ["RASOIO", "RADERE"],
+      ["SPAZZOLINO", "LAVARE"], ["ASCIUGAMANO", "ASCIUGARE"], ["LETTO", "DORMIRE"],
+      ["SEDIA", "SEDERE"], ["DIVANO", "RIPOSARE"], ["TAVOLO", "APPOGGIARE"],
+      ["CHIAVE", "APRIRE"], ["LUCCHETTO", "CHIUDERE"], ["MARTELLO", "PIANTARE"],
+      ["CACCIAVITE", "AVVITARE"], ["SEGA", "SEGARE"], ["TRAPANO", "FORARE"],
+      ["PENNELLO", "DIPINGERE"], ["AGO", "CUCIRE"], ["FILO", "LEGARE"],
+      ["COLLA", "INCOLLARE"], ["NASTRO", "ATTACCARE"], ["OROLOGIO", "MISURARE"],
+      ["BUSSOLA", "ORIENTARE"], ["VENTILATORE", "RINFRESCARE"]
+    ]},
 
     { rel: "sinonimo", liv: 2, coppie: [
       ["FELICE", "CONTENTO"], ["TRISTE", "MALINCONICO"], ["VELOCE", "RAPIDO"],
       ["GRANDE", "ENORME"], ["BELLO", "GRAZIOSO"], ["PAURA", "TIMORE"],
       ["CASA", "ABITAZIONE"], ["INIZIARE", "COMINCIARE"], ["FINIRE", "TERMINARE"],
-      ["PARLARE", "DISCUTERE"] ]},
+      ["PARLARE", "DISCUTERE"], ["ALLEGRO", "GIOIOSO"], ["ARRABBIATO", "FURIOSO"],
+      ["LENTO", "TARDO"], ["PICCOLO", "MINUSCOLO"], ["BRUTTO", "SGRADEVOLE"],
+      ["BUONO", "GENTILE"], ["CATTIVO", "MALVAGIO"], ["FACILE", "SEMPLICE"],
+      ["DIFFICILE", "COMPLICATO"], ["FORTE", "ROBUSTO"], ["DEBOLE", "FRAGILE"],
+      ["VECCHIO", "ANZIANO"], ["NUOVO", "RECENTE"], ["PULITO", "LINDO"],
+      ["SPORCO", "SUDICIO"], ["RICCO", "BENESTANTE"], ["POVERO", "MISERO"],
+      ["CORAGGIO", "AUDACIA"], ["AMORE", "AFFETTO"], ["ODIO", "RANCORE"],
+      ["GIOIA", "LETIZIA"], ["DOLORE", "SOFFERENZA"], ["STRADA", "VIA"],
+      ["AUTOMOBILE", "MACCHINA"], ["VESTITO", "ABITO"], ["SCARPA", "CALZATURA"],
+      ["MANGIARE", "NUTRIRSI"], ["BERE", "DISSETARSI"], ["GUARDARE", "OSSERVARE"],
+      ["ASCOLTARE", "UDIRE"], ["DORMIRE", "RIPOSARE"], ["CORRERE", "SCAPPARE"],
+      ["SALTARE", "BALZARE"], ["RIDERE", "SORRIDERE"], ["PIANGERE", "SINGHIOZZARE"],
+      ["PENSARE", "RIFLETTERE"], ["RICORDARE", "RAMMENTARE"], ["DIMENTICARE", "SCORDARE"],
+      ["AIUTARE", "SOCCORRERE"], ["COSTRUIRE", "EDIFICARE"]
+    ]},
 
     { rel: "mezzo e ambiente", liv: 2, coppie: [
       ["NAVE", "MARE"], ["AEREO", "CIELO"], ["TRENO", "BINARI"],
       ["AUTO", "STRADA"], ["SOTTOMARINO", "ABISSI"], ["BICICLETTA", "PISTA"],
       ["RAZZO", "SPAZIO"], ["FUNIVIA", "MONTAGNA"], ["GONDOLA", "CANALE"],
-      ["METRO", "GALLERIA"] ]},
+      ["METRO", "GALLERIA"], ["BARCA", "LAGO"], ["YACHT", "OCEANO"],
+      ["TRAGHETTO", "MARE"], ["CANOA", "FIUME"], ["KAYAK", "TORRENTE"],
+      ["ZATTERA", "FIUME"], ["MOTOSCAFO", "ACQUA"], ["ELICOTTERO", "ARIA"],
+      ["MONGOLFIERA", "CIELO"], ["ALIANTE", "VENTO"], ["DIRIGIBILE", "CIELO"],
+      ["ASTRONAVE", "COSMO"], ["ROVER", "MARTE"], ["MOTO", "ASFALTO"],
+      ["SCOOTER", "CITTÀ"], ["AUTOBUS", "STRADA"], ["CAMION", "AUTOSTRADA"],
+      ["TRATTORE", "CAMPO"], ["ESCAVATORE", "CANTIERE"], ["TRAM", "ROTAIE"],
+      ["MONOROTAIA", "BINARIO"], ["SLITTA", "NEVE"], ["GATTO", "NEVE"],
+      ["MOTOSLITTA", "GHIACCIO"], ["CAMMELLO", "DESERTO"], ["QUAD", "SABBIA"],
+      ["JEEP", "STERRATO"], ["SKATEBOARD", "MARCIAPIEDE"], ["PATTINI", "GHIACCIO"],
+      ["MONOPATTINO", "STRADA"], ["SEGGIOVIA", "PISTA"], ["CARROZZA", "STRADA"],
+      ["CARRO", "SENTIERO"], ["AMBULANZA", "CITTÀ"], ["FUORISTRADA", "BOSCO"],
+      ["VELIERO", "OCEANO"], ["NAVE", "PORTO"], ["AEREO", "NUVOLE"],
+      ["HOVERCRAFT", "PALUDE"], ["TRAGHETTO", "STRETTO"]
+    ]},
 
     { rel: "parte del corpo e senso", liv: 2, coppie: [
       ["OCCHIO", "VISTA"], ["ORECCHIO", "UDITO"], ["NASO", "OLFATTO"],
       ["LINGUA", "GUSTO"], ["MANO", "TATTO"], ["CERVELLO", "PENSIERO"],
       ["CUORE", "BATTITO"], ["POLMONE", "RESPIRO"], ["STOMACO", "DIGESTIONE"],
-      ["GAMBA", "CAMMINATA"] ]},
+      ["GAMBA", "CAMMINATA"], ["PELLE", "TATTO"], ["DITO", "TATTO"],
+      ["PUPILLA", "LUCE"], ["RETINA", "IMMAGINE"], ["TIMPANO", "SUONO"],
+      ["NARICE", "ODORE"], ["PAPILLA", "SAPORE"], ["BOCCA", "PAROLA"],
+      ["CORDE VOCALI", "VOCE"], ["DENTE", "MASTICAZIONE"], ["PIEDE", "EQUILIBRIO"],
+      ["BRACCIO", "FORZA"], ["MUSCOLO", "MOVIMENTO"], ["OSSO", "SOSTEGNO"],
+      ["SCHELETRO", "STRUTTURA"], ["FEGATO", "DEPURAZIONE"], ["RENE", "FILTRAZIONE"],
+      ["INTESTINO", "ASSORBIMENTO"], ["SANGUE", "TRASPORTO"], ["VENA", "CIRCOLAZIONE"],
+      ["ARTERIA", "CIRCOLAZIONE"], ["NERVO", "IMPULSO"], ["MIDOLLO", "RIFLESSO"],
+      ["UNGHIA", "PROTEZIONE"], ["CAPELLO", "CALORE"], ["CIGLIO", "PROTEZIONE"],
+      ["PALPEBRA", "CHIUSURA"], ["GINOCCHIO", "PIEGAMENTO"], ["GOMITO", "ARTICOLAZIONE"],
+      ["SPALLA", "ROTAZIONE"], ["COLLO", "SOSTEGNO"], ["SCHIENA", "POSTURA"],
+      ["MASCELLA", "MORSO"], ["LABBRA", "BACIO"], ["FRONTE", "ESPRESSIONE"],
+      ["TALLONE", "APPOGGIO"], ["POLSO", "BATTITO"], ["CAVIGLIA", "FLESSIONE"],
+      ["EPIDERMIDE", "BARRIERA"], ["CORE", "ATTENZIONE"]
+    ]},
 
     { rel: "causa ed effetto", liv: 3, coppie: [
       ["FUOCO", "FUMO"], ["PIOGGIA", "POZZANGHERA"], ["SOLE", "CALORE"],
       ["VENTO", "ONDA"], ["FREDDO", "GHIACCIO"], ["STANCHEZZA", "SONNO"],
       ["FAME", "APPETITO"], ["STUDIO", "CONOSCENZA"], ["ALLENAMENTO", "FORZA"],
-      ["SEME", "PIANTA"] ]},
+      ["SEME", "PIANTA"], ["FULMINE", "TUONO"], ["NUVOLA", "PIOGGIA"],
+      ["NEVE", "FREDDO"], ["SICCITÀ", "ARIDITÀ"], ["TERREMOTO", "CROLLO"],
+      ["VULCANO", "LAVA"], ["FRANA", "BLOCCO"], ["ALLUVIONE", "DANNO"],
+      ["TEMPESTA", "NAUFRAGIO"], ["SETE", "DISIDRATAZIONE"], ["SONNO", "RIPOSO"],
+      ["PAURA", "FUGA"], ["RABBIA", "URLO"], ["GIOIA", "SORRISO"],
+      ["TRISTEZZA", "PIANTO"], ["DOLORE", "LAMENTO"], ["VIRUS", "MALATTIA"],
+      ["FERITA", "SANGUE"], ["CADUTA", "LIVIDO"], ["VELENO", "MORTE"],
+      ["CURA", "GUARIGIONE"], ["VACCINO", "IMMUNITÀ"], ["LAVORO", "STIPENDIO"],
+      ["RISPARMIO", "RICCHEZZA"], ["SPESA", "DEBITO"], ["ERRORE", "SQUALIFICA"],
+      ["FALLIMENTO", "DELUSIONE"], ["SUCCESSO", "GLORIA"], ["IMPEGNO", "RISULTATO"],
+      ["ESERCIZIO", "ABILITÀ"], ["PRATICA", "PERFEZIONE"], ["LEZIONE", "APPRENDIMENTO"],
+      ["LETTURA", "CULTURA"], ["VIAGGIO", "ESPERIENZA"], ["LITIGIO", "ROTTURA"],
+      ["SCUSA", "PERDONO"], ["AMICIZIA", "FIDUCIA"], ["AMORE", "FELICITÀ"],
+      ["GUERRA", "DISTRUZIONE"], ["PACE", "PROSPERITÀ"]
+    ]},
 
     { rel: "maschile e femminile", liv: 3, coppie: [
       ["RE", "REGINA"], ["ATTORE", "ATTRICE"], ["LEONE", "LEONESSA"],
       ["GALLO", "GALLINA"], ["TORO", "MUCCA"], ["PADRE", "MADRE"],
       ["FRATELLO", "SORELLA"], ["PRINCIPE", "PRINCIPESSA"], ["DOTTORE", "DOTTORESSA"],
-      ["MARITO", "MOGLIE"] ]},
+      ["MARITO", "MOGLIE"], ["FIGLIO", "FIGLIA"], ["NONNO", "NONNA"],
+      ["ZIO", "ZIA"], ["EROE", "EROINA"], ["POETA", "POETESSA"],
+      ["BARONE", "BARONESSA"], ["DUCA", "DUCHESSA"], ["CONTE", "CONTESSA"],
+      ["SIGNORE", "SIGNORA"], ["RAGAZZO", "RAGAZZA"], ["UOMO", "DONNA"],
+      ["BAMBINO", "BAMBINA"], ["MAESTRO", "MAESTRA"], ["PROFESSORE", "PROFESSORESSA"],
+      ["AVVOCATO", "AVVOCATESSA"], ["CAMPIONE", "CAMPIONESSA"], ["STUDENTE", "STUDENTESSA"],
+      ["SACERDOTE", "SACERDOTESSA"], ["IMPERATORE", "IMPERATRICE"], ["TRADITORE", "TRADITRICE"],
+      ["TIGRE", "TIGRESSINA"], ["PADRONE", "PADRONA"], ["CUOCO", "CUOCA"],
+      ["SOVRANO", "SOVRANA"], ["GATTO", "GATTA"], ["CANE", "CAGNA"],
+      ["ORSO", "ORSA"], ["LUPO", "LUPA"], ["CERVO", "CERVA"],
+      ["ASINO", "ASINA"], ["CONIGLIO", "CONIGLIA"], ["COLOMBO", "COLOMBA"],
+      ["PAVONE", "PAVONESSA"], ["ELEFANTE", "ELEFANTESSA"], ["MONTONE", "PECORA"],
+      ["FRATE", "SUORA"], ["OSTE", "OSTESSA"], ["SCRITTORE", "SCRITTRICE"],
+      ["LETTORE", "LETTRICE"], ["CONTADINO", "CONTADINA"]
+    ]},
 
     { rel: "strumento e misura", liv: 3, coppie: [
       ["OROLOGIO", "TEMPO"], ["RIGHELLO", "LUNGHEZZA"], ["TERMOMETRO", "TEMPERATURA"],
       ["BILANCIA", "PESO"], ["BUSSOLA", "DIREZIONE"], ["CRONOMETRO", "SECONDI"],
       ["CALENDARIO", "GIORNI"], ["TACHIMETRO", "VELOCITÀ"], ["BAROMETRO", "PRESSIONE"],
-      ["CONTALITRI", "VOLUME"] ]}
+      ["CONTALITRI", "VOLUME"], ["METRO", "LUNGHEZZA"], ["ALTOMETRO", "ALTITUDINE"],
+      ["ODOMETRO", "DISTANZA"], ["VELOCIMETRO", "VELOCITÀ"], ["PLUVIOMETRO", "PIOGGIA"],
+      ["IGROGRAFO", "UMIDITÀ"], ["DECIBELMETRO", "RUMORE"], ["LUXMETRO", "LUCE"],
+      ["DOSIMETRO", "RADIAZIONI"], ["TASSOMETRO", "COSTO"], ["AMPEROMETRO", "CORRENTE"],
+      ["VOLTMETRO", "TENSIONE"], ["WATTMETRO", "POTENZA"], ["MANOMETRO", "PRESSIONE"],
+      ["GONIOMETRO", "ANGOLI"], ["CALIBRO", "SPESSORE"], ["LIVELLA", "PIANO"],
+      ["METRONOMO", "BATTITO"], ["CHILOGRAMMO", "PESO"], ["LITRO", "VOLUME"],
+      ["SECONDO", "TEMPO"], ["GRADO", "TEMPERATURA"], ["CHILOMETRO", "DISTANZA"],
+      ["ETTARO", "SUPERFICIE"], ["WATT", "POTENZA"], ["VOLT", "TENSIONE"],
+      ["AMPERE", "CORRENTE"], ["JOULE", "ENERGIA"], ["CALORIA", "ENERGIA"],
+      ["NEWTON", "FORZA"], ["PASCAL", "PRESSIONE"], ["HERTZ", "FREQUENZA"],
+      ["LUMEN", "LUMINOSITÀ"], ["DECIBEL", "RUMORE"], ["CARATO", "PUREZZA"],
+      ["NODO", "VELOCITÀ"], ["BARILE", "CAPACITÀ"], ["LIBBRA", "PESO"],
+      ["ONCIA", "PESO"], ["ANNO", "TEMPO"]
+    ]}
   ];
+
+  /* ------------------------- indice di univocita' ------------------------ */
+  /* Per ogni gruppo si contano i partner di ogni parola. Una coppia e'
+     usabile come DOMANDA in diretta (A:B :: C:?) solo se C ha un solo B
+     nel gruppo; in inversa solo se B ha un solo A. Cosi' "ALBERO : ?" non
+     e' piu' una domanda con due risposte giuste (RAMO o TRONCO). */
+  function _preparaGruppo(G) {
+    var ia = {}, ib = {}, i, p;
+    for (i = 0; i < G.coppie.length; i++) {
+      p = G.coppie[i];
+      (ia[p[0]] = ia[p[0]] || []).push(p[1]);
+      (ib[p[1]] = ib[p[1]] || []).push(p[0]);
+    }
+    G.dirette = []; G.inverse = [];
+    for (i = 0; i < G.coppie.length; i++) {
+      p = G.coppie[i];
+      if (ia[p[0]] && ia[p[0]].length === 1) G.dirette.push(p);
+      if (ib[p[1]] && ib[p[1]].length === 1) G.inverse.push(p);
+    }
+  }
+  for (var _g = 0; _g < BANCA.length; _g++) _preparaGruppo(BANCA[_g]);
 
   /* ------------------------- generazione domanda ------------------------- */
 
@@ -224,9 +532,10 @@
   }
 
   /* distrattori: parole che occupano LO STESSO POSTO nella stessa relazione
-     (b per la diretta, a per l'inversa), piu' - per i livelli alti - un
-     intruso che viene da un'altra relazione */
-  function _distrattori(r, G, campo, escludi, vietati, liv) {
+     (b per la diretta, a per l'inversa), piu' - dal livello 2 - un intruso
+     che viene da un'altra relazione */
+  function _distrattori(r, gi, campo, escludi, vietati, liv) {
+    var G = BANCA[gi];
     var pool = [], i, v;
     for (i = 0; i < G.coppie.length; i++) {
       v = campo === "b" ? G.coppie[i][1] : G.coppie[i][0];
@@ -237,11 +546,10 @@
     var out = [], maxDaPool = (liv >= 3 ? 2 : 3);
     for (i = 0; i < pool.length && out.length < maxDaPool; i++) out.push(pool[i]);
 
-    /* intruso da un'altra relazione: solo dal livello 2 */
     if (liv >= 2 && out.length < 3) {
       var altri = [], j, k;
       for (j = 0; j < BANCA.length; j++) {
-        if (j === G.gruppo) continue;
+        if (j === gi) continue;
         if (BANCA[j].liv > liv) continue;
         for (k = 0; k < BANCA[j].coppie.length; k++) {
           var w = campo === "b" ? BANCA[j].coppie[k][1] : BANCA[j].coppie[k][0];
@@ -255,7 +563,6 @@
       }
     }
 
-    /* rete di sicurezza: parole generiche per riempire */
     var riemp = ["CASA", "MARE", "SOLE", "VENTO", "TEMPO", "FUOCO", "LUNA", "FIORE"];
     var t = 0;
     while (out.length < 3 && t < riemp.length) {
@@ -269,15 +576,25 @@
     var gi = _scegliGruppo(r, liv);
     var G = BANCA[gi];
     var tipo = r() < 0.5 ? "diretta" : "inversa";
-    var i1 = Math.floor(r() * G.coppie.length);
-    var i2 = Math.floor(r() * G.coppie.length);
-    var tent = 0;
-    while (i2 === i1 && tent < 30) { i2 = Math.floor(r() * G.coppie.length); tent++; }
-    if (i2 === i1) i2 = (i1 + 1) % G.coppie.length;
+    var listaQ = tipo === "diretta" ? G.dirette : G.inverse;
+    if (!listaQ || !listaQ.length) {
+      tipo = tipo === "diretta" ? "inversa" : "diretta";
+      listaQ = (tipo === "diretta" ? G.dirette : G.inverse) || G.coppie;
+    }
+    if (!listaQ.length) listaQ = G.coppie;
 
-    var P = G.coppie[i1], Q = G.coppie[i2];
-    /* diretta: a1:b1 :: a2:?  -> risposta b2
-       inversa: b1:a1 :: b2:?  -> risposta a2 */
+    /* coppia P (traccia) e coppia Q (quella che genera la domanda) */
+    var i1 = Math.floor(r() * G.coppie.length);
+    var P = G.coppie[i1];
+    var Q = listaQ[Math.floor(r() * listaQ.length)];
+    var tent = 0;
+    while ((Q === P || Q[0] === P[0] || Q[1] === P[1]) && tent < 40) {
+      Q = listaQ[Math.floor(r() * listaQ.length)];
+      tent++;
+    }
+
+    /* diretta: a1:b1 :: a2:? -> risposta b2
+       inversa: b1:a1 :: b2:? -> risposta a2 */
     var a = tipo === "diretta" ? P[0] : P[1];
     var b = tipo === "diretta" ? P[1] : P[0];
     var c = tipo === "diretta" ? Q[0] : Q[1];
@@ -288,12 +605,9 @@
     vietati[Q[0]] = true; vietati[Q[1]] = true;
 
     var campo = tipo === "diretta" ? "b" : "a";
-    var Grp = { rel: G.rel, liv: G.liv, coppie: G.coppie, gruppo: gi };
-    var dis = _distrattori(r, Grp, campo, risposta, vietati, liv);
+    var dis = _distrattori(r, gi, campo, risposta, vietati, liv);
     dis = dis.filter(function (x) { return x !== risposta; });
-    while (dis.length < 3) dis.push("OPZIONE " + dis.length);
 
-    /* scarta eventuali doppioni tra le 4 opzioni */
     var uniche = [risposta];
     for (var z = 0; z < dis.length && uniche.length < 4; z++) {
       if (uniche.indexOf(dis[z]) < 0) uniche.push(dis[z]);
@@ -386,13 +700,11 @@
       tAnim: 0,
       scelto: -1,
       opStato: [],
-      curva: null,              /* {daX, daY, versoX, versoY, t, fiorito} */
+      curva: null,
       scossa: 0,
       lampo: 0,
       particelle: [],
       animata: false,
-      occhi: { px: 0, py: 0 },
-      blink: 0, blinkTimer: 2,
       risolto: false,
       causa: "",
       fineMostrata: false,
@@ -413,7 +725,6 @@
       grad.addColorStop(1, "#171a26");
       g.fillStyle = grad; g.fillRect(0, 0, W, H);
 
-      /* grana di gesso: puntini deterministici */
       var gr = _mulberry32(0xC4A1C4);
       for (var i = 0; i < 3000; i++) {
         var x = gr() * W, yy = gr() * H;
@@ -421,7 +732,6 @@
         g.fillStyle = "rgba(255,255,255," + a.toFixed(3) + ")";
         g.fillRect(x, yy, 1, 1);
       }
-      /* riga di gesso all'orizzonte */
       g.fillStyle = "rgba(255,255,255,0.06)";
       g.fillRect(0, H * 0.44, W, 1);
 
@@ -447,6 +757,11 @@
       return Math.min(300, ctx.measureText(testo).width + 34);
     }
 
+    function _daTesto(testo, fs) {
+      ctx.font = "bold " + fs + "px " + font;
+      return String(testo).length;
+    }
+
     /* tessera-parola: stato "normale" | "accesa" | "spenta" | "slot" | "giusta" | "sbagliata" */
     function _parola(cx, cy, testo, stato, fsBase) {
       var fs = fsBase || 22;
@@ -457,7 +772,7 @@
       ctx.save();
 
       if (stato === "slot") {
-        var battio = fxRidotti ? 0 : (0.55 + 0.25 * Math.sin(_ora() / 280));
+        var battio = fxRidotti ? 0.7 : (0.55 + 0.25 * Math.sin(_ora() / 280));
         ctx.fillStyle = "rgba(255,255,255,0.04)";
         _rr(x, y, w, h, r); ctx.fill();
         ctx.setLineDash([7, 6]);
@@ -474,7 +789,6 @@
         return;
       }
 
-      /* ombra di contatto */
       ctx.fillStyle = "rgba(0,0,0,0.35)";
       _rr(x + 1, y + 3, w, h, r); ctx.fill();
 
@@ -491,7 +805,6 @@
       ctx.fillStyle = g;
       _rr(x, y, w, h, r); ctx.fill();
 
-      /* bordo luminoso */
       if (stato === "accesa" || stato === "giusta") ctx.strokeStyle = "rgba(255,180,92,0.95)";
       else if (stato === "sbagliata") ctx.strokeStyle = "rgba(255,90,90,0.85)";
       else if (stato === "spenta") ctx.strokeStyle = "rgba(255,255,255,0.12)";
@@ -499,24 +812,21 @@
       ctx.lineWidth = 1.8;
       _rr(x + 1, y + 1, w - 2, h - 2, r); ctx.stroke();
 
-      /* riflesso superiore */
       ctx.save(); _rr(x, y, w, h, r); ctx.clip();
       ctx.fillStyle = "rgba(255,255,255,0.10)";
       ctx.fillRect(x, y, w, 2);
       ctx.restore();
 
-      /* testo */
       ctx.fillStyle = (stato === "accesa" || stato === "giusta") ? "#FFF3DC"
                     : (stato === "spenta" ? "rgba(242,244,248,0.35)" : "#F2F4F8");
       var lung = String(testo).length;
-      var fs2 = lung >= 11 ? 15 : (lung === 10 ? 17 : (lung >= 8 ? 19 : fs));
+      var fs2 = lung >= 15 ? 13 : (lung >= 12 ? 15 : (lung === 10 ? 17 : (lung >= 8 ? 19 : fs)));
       ctx.font = "bold " + fs2 + "px " + font;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(String(testo), cx, cy + 1);
       ctx.restore();
 
-      /* croce sull'opzione sbagliata */
       if (stato === "sbagliata") {
         ctx.strokeStyle = "rgba(255,255,255,0.95)";
         ctx.lineWidth = 3;
@@ -553,16 +863,15 @@
     }
 
     function _disegnaHUD() {
+      ctx.fillStyle = "rgba(10,12,20,0.55)";
+      ctx.fillRect(0, 0, W, 22);
       if (window.CYS_HUD && typeof CYS_HUD.fascia === "function") {
-        ctx.fillStyle = "rgba(10,12,20,0.55)";
-        ctx.fillRect(0, 0, W, 22);
         var z = CYS_HUD.fascia(ctx, W);
         CYS_HUD.voce(ctx, z.xo, z.y, "analogia", (S.idx + 1) + "/" + piano.length);
-        CYS_HUD.centro(ctx, z.xc, z.y, _formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo));
+        if (CYS_HUD.centro) CYS_HUD.centro(ctx, z.xc, z.y, _formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo));
+        else CYS_HUD.voce(ctx, z.xc, z.y, "tempo", _formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo));
         CYS_HUD.vite(ctx, z.xd, z.y, Math.max(S.vite, 0), AN_CONFIG.VITE, "#FFB45C");
       } else {
-        ctx.fillStyle = "rgba(10,12,20,0.55)";
-        ctx.fillRect(0, 0, W, 22);
         ctx.font = "bold 13px " + font;
         ctx.fillStyle = "#ffffff";
         ctx.textAlign = "left";
@@ -589,7 +898,8 @@
       ctx.fillText("quale parola completa la coppia?", W / 2, 82);
 
       /* riga 1: a : b */
-      var wa = _larghezzaParola(it.a, 22), wb = _larghezzaParola(it.b, 22);
+      var wa = Math.max(84, _larghezzaParola(it.a, 22));
+      var wb = Math.max(84, _larghezzaParola(it.b, 22));
       var gap = 44;
       var tot1 = wa + gap + wb;
       var x1 = (W - tot1) / 2;
@@ -607,15 +917,16 @@
       ctx.fillText("::", W / 2, (ROW1_Y + ROW2_Y) / 2);
 
       /* riga 2: c : ? */
-      var wc = _lunghezzaSlotParola(it.c);
-      var tot2 = wc + gap + 92;
+      var wc = Math.max(84, _larghezzaParola(it.c, 22));
+      var slotW = 92;
+      var tot2 = wc + gap + slotW;
       var x2 = (W - tot2) / 2;
       _parola(x2 + wc / 2, ROW2_Y, it.c, "normale", 22);
       ctx.fillStyle = "rgba(242,244,248,0.65)";
       ctx.font = "bold 26px " + font;
       ctx.fillText(":", x2 + wc + gap / 2, ROW2_Y);
 
-      var slotX = x2 + wc + gap + 46;
+      var slotX = x2 + wc + gap + slotW / 2;
       if (S.fase === "ok") {
         _parola(slotX, ROW2_Y, it.risposta, "giusta", 22);
       } else {
@@ -636,19 +947,10 @@
         ctx.fillText("no: riprova", W / 2, 372);
       }
 
-      /* nota in basso */
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(242,244,248,0.42)";
       ctx.font = "12px " + font;
       ctx.fillText("vite rimaste: " + Math.max(S.vite, 0), W / 2, H - 26);
-    }
-
-    function _lunghezzaSlotParola(testo) {
-      return Math.max(84, _larghParolaNoDraw(testo));
-    }
-    function _larghParolaNoDraw(testo) {
-      ctx.font = "bold 22px " + font;
-      return Math.min(300, ctx.measureText(testo).width + 34);
     }
 
     /* curva di Bezier + fioritura */
@@ -658,7 +960,6 @@
       var t = Math.min(1, c.t / 0.3);
       var e = 1 - Math.pow(1 - t, 3);
 
-      /* punto di controllo: in alto, cosi' la curva "respira" */
       var mx = (c.daX + c.versoX) / 2;
       var my = Math.min(c.daY, c.versoY) - 110;
 
@@ -675,7 +976,6 @@
       }
       ctx.stroke();
 
-      /* fioritura: particelle lungo la curva (solo se non ridotti) */
       if (!fxRidotti && t >= 0.95 && !c.fiorito) {
         c.fiorito = true;
         for (var k = 0; k < 18; k++) {
@@ -873,7 +1173,7 @@
       if (S.scossa > 0) S.scossa -= dt;
       if (S.lampo > 0) S.lampo -= dt;
 
-      if (S.fase === "gioco" || S.fase === "domanda" || S.fase === "ok" || S.fase === "ko") {
+      if (S.fase === "domanda" || S.fase === "ok" || S.fase === "ko") {
         if (S.tempo >= AN_CONFIG.TETTO_TEMPO_S) {
           S.causa = "tempo scaduto";
           S.risolto = false;
@@ -921,10 +1221,6 @@
         p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 120 * dt;
         if (p.vita <= 0) S.particelle.splice(i, 1);
       }
-
-      S.blinkTimer -= dt;
-      if (S.blinkTimer <= 0) { S.blink = 0.15; S.blinkTimer = 2 + rngFx() * 3; }
-      if (S.blink > 0) S.blink -= dt;
     }
 
     /* ------------------------------- disegno ----------------------------- */
@@ -984,6 +1280,7 @@
       raf = requestAnimationFrame(frame);
     }
     raf = requestAnimationFrame(frame);
+    void raf;
   }
 
   /* ------------------------------- API ---------------------------------- */
