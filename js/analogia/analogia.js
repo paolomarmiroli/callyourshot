@@ -1,19 +1,25 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/analogia/analogia.js
-   v1.0 — ANALOGIA DI PAROLE (canvas 2D, deterministica dal seed del giorno)
+   v1.1 — ANALOGIA DI PAROLE (canvas 2D, deterministica dal seed del giorno)
    ----------------------------------------------------------------------------
    Idea del gioco (dall'indirizzo grafico condiviso con gli altri 7):
    "lavagna": fondo #1E2233 con grana di gesso, inchiostro #F2F4F8, accento
    ambra #FFB45C. Sei analogie per run, 3 vite, tentativi illimitati sulla
    stessa domanda finche' restano vite.
 
+   NOVITA' v1.1: BANCA ESTESA a 20 relazioni / ~200 coppie.
+   Aggiunte 10 nuove relazioni (liv. 1-3): materiale di, categoria,
+   colore tipico, funzione oggetto, sinonimo, mezzo e ambiente,
+   parte del corpo e senso, causa ed effetto, maschile e femminile,
+   strumento e misura. Il gioco non cambia: legge sempre dalla BANCA.
+
    LA BANCA E' STRUTTURATA, NON UN ELENCO DI QUIZ:
    ogni voce e' una coppia + relazione  { a, b, rel }
-   raggruppata per relazione (10 relazioni, ~100 coppie).
+   raggruppata per relazione (20 relazioni, ~200 coppie).
    Da UNA coppia nascono piu' domande: la diretta (A:B :: C:?) e l'inversa
    (B:A :: D:?), e i distrattori si DERIVANO dalla stessa relazione (le altre
-   parole che stanno "nello stesso posto" lo sbaglio tipico: NIDO, TANA, COVO).
+   parole che stanno "nello stesso posto": lo sbaglio tipico).
    Il seed del giorno decide relazione, coppie, forma (diretta/inversa),
    ordine delle opzioni e distrattori. Stesso seed = stesse sei domande per
    tutti i giocatori dello stesso giorno.
@@ -83,14 +89,15 @@
   }
 
   /* =========================================================================
-     BANCA STRUTTURATA: 10 relazioni, coppie {a, b}
+     BANCA STRUTTURATA: 20 relazioni, ~200 coppie
      ========================================================================= */
 
   var BANCA = [
+    /* ---------------- relazioni della prima stesura ---------------- */
     { rel: "rifugio", liv: 1, coppie: [
       ["ORSO", "TANA"], ["UCCELLO", "NIDO"], ["APE", "ARNIA"], ["CANE", "CUCCIA"],
       ["CAVALLO", "STALLA"], ["FORMICA", "FORMICAIO"], ["PECORA", "OVILE"],
-      ["MUCCA", "STALLA"], ["RAGNO", "TELA"], ["LUPO", "TANA"] ]},
+      ["CONIGLIO", "CONIGLIERA"], ["RAGNO", "TELA"], ["LUPO", "TANA"] ]},
 
     { rel: "luogo di lavoro", liv: 1, coppie: [
       ["MEDICO", "OSPEDALE"], ["CUOCO", "CUCINA"], ["MAESTRO", "SCUOLA"],
@@ -144,23 +151,71 @@
       ["MUCCA", "LATTE"], ["PECORA", "LANA"], ["GALLINA", "UOVO"],
       ["APE", "MIELE"], ["VITE", "VINO"], ["OLIVO", "OLIO"],
       ["FRUMENTO", "FARINA"], ["UVA", "SUCCO"], ["COTONE", "TESSUTO"],
-      ["BOZZOLO", "SETA"] ]}
+      ["BOZZOLO", "SETA"] ]},
+
+    /* ---------------- nuove relazioni (v1.1) ---------------- */
+    { rel: "materiale di", liv: 1, coppie: [
+      ["TAVOLO", "LEGNO"], ["FINESTRA", "VETRO"], ["MAGLIONE", "LANA"],
+      ["QUADERNO", "CARTA"], ["CHIAVE", "FERRO"], ["ANELLO", "ORO"],
+      ["BOTTIGLIA", "PLASTICA"], ["MURO", "MATTONE"], ["SCARPA", "CUOIO"],
+      ["STATUA", "MARMO"] ]},
+
+    { rel: "categoria", liv: 1, coppie: [
+      ["MELA", "FRUTTO"], ["CANE", "ANIMALE"], ["MARGHERITA", "FIORE"],
+      ["MARTELLO", "ATTREZZO"], ["ROSSO", "COLORE"], ["VIOLINO", "STRUMENTO"],
+      ["CALCIO", "SPORT"], ["QUERCIA", "ALBERO"], ["CAMICIA", "INDUMENTO"],
+      ["TRENO", "VEICOLO"] ]},
+
+    { rel: "colore tipico", liv: 1, coppie: [
+      ["NEVE", "BIANCO"], ["CARBONE", "NERO"], ["ERBA", "VERDE"],
+      ["SOLE", "GIALLO"], ["CIELO", "AZZURRO"], ["FRAGOLA", "ROSSO"],
+      ["CAROTA", "ARANCIONE"], ["CIOCCOLATO", "MARRONE"], ["FENICOTTERO", "ROSA"],
+      ["MELANZANA", "VIOLA"] ]},
+
+    { rel: "funzione oggetto", liv: 1, coppie: [
+      ["FORBICI", "TAGLIARE"], ["PENNA", "SCRIVERE"], ["SPAZZOLA", "PETTINARE"],
+      ["SCOPA", "SPAZZARE"], ["COLTELLO", "AFFETTARE"], ["OMBRELLO", "RIPARARE"],
+      ["LAMPADA", "ILLUMINARE"], ["BILANCIA", "PESARE"], ["TERMOMETRO", "MISURARE"],
+      ["GOMMA", "CANCELLARE"] ]},
+
+    { rel: "sinonimo", liv: 2, coppie: [
+      ["FELICE", "CONTENTO"], ["TRISTE", "MALINCONICO"], ["VELOCE", "RAPIDO"],
+      ["GRANDE", "ENORME"], ["BELLO", "GRAZIOSO"], ["PAURA", "TIMORE"],
+      ["CASA", "ABITAZIONE"], ["INIZIARE", "COMINCIARE"], ["FINIRE", "TERMINARE"],
+      ["PARLARE", "DISCUTERE"] ]},
+
+    { rel: "mezzo e ambiente", liv: 2, coppie: [
+      ["NAVE", "MARE"], ["AEREO", "CIELO"], ["TRENO", "BINARI"],
+      ["AUTO", "STRADA"], ["SOTTOMARINO", "ABISSI"], ["BICICLETTA", "PISTA"],
+      ["RAZZO", "SPAZIO"], ["FUNIVIA", "MONTAGNA"], ["GONDOLA", "CANALE"],
+      ["METRO", "GALLERIA"] ]},
+
+    { rel: "parte del corpo e senso", liv: 2, coppie: [
+      ["OCCHIO", "VISTA"], ["ORECCHIO", "UDITO"], ["NASO", "OLFATTO"],
+      ["LINGUA", "GUSTO"], ["MANO", "TATTO"], ["CERVELLO", "PENSIERO"],
+      ["CUORE", "BATTITO"], ["POLMONE", "RESPIRO"], ["STOMACO", "DIGESTIONE"],
+      ["GAMBA", "CAMMINATA"] ]},
+
+    { rel: "causa ed effetto", liv: 3, coppie: [
+      ["FUOCO", "FUMO"], ["PIOGGIA", "POZZANGHERA"], ["SOLE", "CALORE"],
+      ["VENTO", "ONDA"], ["FREDDO", "GHIACCIO"], ["STANCHEZZA", "SONNO"],
+      ["FAME", "APPETITO"], ["STUDIO", "CONOSCENZA"], ["ALLENAMENTO", "FORZA"],
+      ["SEME", "PIANTA"] ]},
+
+    { rel: "maschile e femminile", liv: 3, coppie: [
+      ["RE", "REGINA"], ["ATTORE", "ATTRICE"], ["LEONE", "LEONESSA"],
+      ["GALLO", "GALLINA"], ["TORO", "MUCCA"], ["PADRE", "MADRE"],
+      ["FRATELLO", "SORELLA"], ["PRINCIPE", "PRINCIPESSA"], ["DOTTORE", "DOTTORESSA"],
+      ["MARITO", "MOGLIE"] ]},
+
+    { rel: "strumento e misura", liv: 3, coppie: [
+      ["OROLOGIO", "TEMPO"], ["RIGHELLO", "LUNGHEZZA"], ["TERMOMETRO", "TEMPERATURA"],
+      ["BILANCIA", "PESO"], ["BUSSOLA", "DIREZIONE"], ["CRONOMETRO", "SECONDI"],
+      ["CALENDARIO", "GIORNI"], ["TACHIMETRO", "VELOCITÀ"], ["BAROMETRO", "PRESSIONE"],
+      ["CONTALITRI", "VOLUME"] ]}
   ];
 
   /* ------------------------- generazione domanda ------------------------- */
-
-  /* domanda: { tipo:"diretta"|"inversa", a,b,c, risposta, opzioni, rel } */
-  function _coppiaLiBera(g, escludi) {
-    var out = [], i, j;
-    for (i = 0; i < BANCA.length; i++) {
-      if (escludi && BANCA[i].rel === escludi) continue;
-      var G = BANCA[i];
-      for (j = 0; j < G.coppie.length; j++) {
-        out.push({ a: G.coppie[j][0], b: G.coppie[j][1], rel: G.rel, gruppo: i });
-      }
-    }
-    return out;
-  }
 
   function _scegliGruppo(r, liv) {
     var cand = [], i;
@@ -179,8 +234,8 @@
       if (pool.indexOf(v) < 0) pool.push(v);
     }
     pool = _mischia(pool, r);
-    var out = [];
-    for (i = 0; i < pool.length && out.length < (liv >= 3 ? 2 : 3); i++) out.push(pool[i]);
+    var out = [], maxDaPool = (liv >= 3 ? 2 : 3);
+    for (i = 0; i < pool.length && out.length < maxDaPool; i++) out.push(pool[i]);
 
     /* intruso da un'altra relazione: solo dal livello 2 */
     if (liv >= 2 && out.length < 3) {
@@ -190,14 +245,18 @@
         if (BANCA[j].liv > liv) continue;
         for (k = 0; k < BANCA[j].coppie.length; k++) {
           var w = campo === "b" ? BANCA[j].coppie[k][1] : BANCA[j].coppie[k][0];
-          if (w !== escludi && !vietati[w] && out.indexOf(w) < 0) altri.push(w);
+          if (w !== escludi && !vietati[w] && altri.indexOf(w) < 0) altri.push(w);
         }
       }
       altri = _mischia(altri, r);
-      while (out.length < 3 && altri.length) out.push(altri.shift());
+      while (out.length < 3 && altri.length) {
+        var w2 = altri.shift();
+        if (w2 !== escludi && !vietati[w2] && out.indexOf(w2) < 0) out.push(w2);
+      }
     }
-    /* rete di sicurezza: due parole generiche per riempire */
-    var riemp = ["CASA", "MARE", "SOLE", "VENTO", "TEMPO", "FUOCO"];
+
+    /* rete di sicurezza: parole generiche per riempire */
+    var riemp = ["CASA", "MARE", "SOLE", "VENTO", "TEMPO", "FUOCO", "LUNA", "FIORE"];
     var t = 0;
     while (out.length < 3 && t < riemp.length) {
       if (riemp[t] !== escludi && !vietati[riemp[t]] && out.indexOf(riemp[t]) < 0) out.push(riemp[t]);
@@ -229,14 +288,26 @@
     vietati[Q[0]] = true; vietati[Q[1]] = true;
 
     var campo = tipo === "diretta" ? "b" : "a";
-    G = { rel: G.rel, liv: G.liv, coppie: G.coppie, gruppo: gi };
-    var dis = _distrattori(r, G, campo, risposta, vietati, liv);
-    if (dis.indexOf(risposta) >= 0) dis = dis.filter(function (x) { return x !== risposta; });
+    var Grp = { rel: G.rel, liv: G.liv, coppie: G.coppie, gruppo: gi };
+    var dis = _distrattori(r, Grp, campo, risposta, vietati, liv);
+    dis = dis.filter(function (x) { return x !== risposta; });
     while (dis.length < 3) dis.push("OPZIONE " + dis.length);
+
+    /* scarta eventuali doppioni tra le 4 opzioni */
+    var uniche = [risposta];
+    for (var z = 0; z < dis.length && uniche.length < 4; z++) {
+      if (uniche.indexOf(dis[z]) < 0) uniche.push(dis[z]);
+    }
+    var riemp = ["CASA", "MARE", "SOLE", "VENTO", "TEMPO", "FUOCO", "LUNA", "FIORE"];
+    var w = 0;
+    while (uniche.length < 4 && w < riemp.length) {
+      if (uniche.indexOf(riemp[w]) < 0) uniche.push(riemp[w]);
+      w++;
+    }
 
     return {
       tipo: tipo, a: a, b: b, c: c, risposta: risposta,
-      opzioni: _mischia([risposta].concat(dis.slice(0, 3)), r),
+      opzioni: _mischia(uniche, r),
       rel: G.rel
     };
   }
@@ -315,7 +386,7 @@
       tAnim: 0,
       scelto: -1,
       opStato: [],
-      curva: null,              /* {daX, daY, versoX, versoY, t, fiori} */
+      curva: null,              /* {daX, daY, versoX, versoY, t, fiorito} */
       scossa: 0,
       lampo: 0,
       particelle: [],
@@ -872,11 +943,7 @@
       if (S.fase === "fine") { ctx.restore(); _disegnaFine(); return; }
 
       _disegnaGioco();
-      if (S.fase === "domanda" || S.fase === "ko") {
-        for (var i = 0; i < 4; i++) _opzione(i);
-      } else if (S.fase === "ok") {
-        for (var j = 0; j < 4; j++) _opzione(j);
-      }
+      for (var i = 0; i < 4; i++) _opzione(i);
       _disegnaCurva();
       _disegnaParticelle();
       _disegnaHUD();
