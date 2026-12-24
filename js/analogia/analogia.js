@@ -477,27 +477,7 @@
       ["HOVERCRAFT", "PALUDE"], ["TRAGHETTO", "STRETTO"]
     ]},
 
-    { rel: "parte del corpo e senso", liv: 2, coppie: [
-      ["OCCHIO", "VISTA"], ["ORECCHIO", "UDITO"], ["NASO", "OLFATTO"],
-      ["LINGUA", "GUSTO"], ["MANO", "TATTO"], ["CERVELLO", "PENSIERO"],
-      ["CUORE", "BATTITO"], ["POLMONE", "RESPIRO"], ["STOMACO", "DIGESTIONE"],
-      ["GAMBA", "CAMMINATA"], ["PELLE", "TATTO"], ["DITO", "TATTO"],
-      ["PUPILLA", "LUCE"], ["RETINA", "IMMAGINE"], ["TIMPANO", "SUONO"],
-      ["NARICE", "ODORE"], ["PAPILLA", "SAPORE"], ["BOCCA", "PAROLA"],
-      ["CORDE VOCALI", "VOCE"], ["DENTE", "MASTICAZIONE"], ["PIEDE", "EQUILIBRIO"],
-      ["BRACCIO", "FORZA"], ["MUSCOLO", "MOVIMENTO"], ["OSSO", "SOSTEGNO"],
-      ["SCHELETRO", "STRUTTURA"], ["FEGATO", "DEPURAZIONE"], ["RENE", "FILTRAZIONE"],
-      ["INTESTINO", "ASSORBIMENTO"], ["SANGUE", "TRASPORTO"], ["VENA", "CIRCOLAZIONE"],
-      ["ARTERIA", "CIRCOLAZIONE"], ["NERVO", "IMPULSO"], ["MIDOLLO", "RIFLESSO"],
-      ["UNGHIA", "PROTEZIONE"], ["CAPELLO", "CALORE"], ["CIGLIO", "PROTEZIONE"],
-      ["PALPEBRA", "CHIUSURA"], ["GINOCCHIO", "PIEGAMENTO"], ["GOMITO", "ARTICOLAZIONE"],
-      ["SPALLA", "ROTAZIONE"], ["COLLO", "SOSTEGNO"], ["SCHIENA", "POSTURA"],
-      ["MASCELLA", "MORSO"], ["LABBRA", "BACIO"], ["FRONTE", "ESPRESSIONE"],
-      ["TALLONE", "APPOGGIO"], ["POLSO", "BATTITO"], ["CAVIGLIA", "FLESSIONE"],
-      ["EPIDERMIDE", "BARRIERA"], ["GENGIVA", "MASTICAZIONE"]
-    ]},
-
-    { rel: "causa ed effetto", liv: 3, coppie: [
+        { rel: "causa ed effetto", liv: 3, coppie: [
       ["FUOCO", "FUMO"], ["PIOGGIA", "POZZANGHERA"], ["SOLE", "CALORE"],
       ["VENTO", "ONDA"], ["FREDDO", "GHIACCIO"], ["STANCHEZZA", "SONNO"],
       ["FAME", "APPETITO"], ["STUDIO", "CONOSCENZA"], ["ALLENAMENTO", "FORZA"],
