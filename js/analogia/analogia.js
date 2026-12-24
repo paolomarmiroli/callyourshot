@@ -438,7 +438,7 @@
       ["SPALLA", "ROTAZIONE"], ["COLLO", "SOSTEGNO"], ["SCHIENA", "POSTURA"],
       ["MASCELLA", "MORSO"], ["LABBRA", "BACIO"], ["FRONTE", "ESPRESSIONE"],
       ["TALLONE", "APPOGGIO"], ["POLSO", "BATTITO"], ["CAVIGLIA", "FLESSIONE"],
-      ["EPIDERMIDE", "BARRIERA"], ["CORE", "ATTENZIONE"]
+      ["EPIDERMIDE", "BARRIERA"], ["GENGIVA", "MASTICAZIONE"]
     ]},
 
     { rel: "causa ed effetto", liv: 3, coppie: [
