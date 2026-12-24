@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — stringhe.js (M5.4.4)
+   CallYourShot — stringhe.js (M5.4.5)
    ------------------------------------------------------------
    Strategia: IT completo; EN e ES completi per le schermate
    dell'app e dei giochi. Fallback: chiave mancante nella lingua
@@ -9,6 +9,10 @@
    Vietato scrivere testo visibile nei file giochi.js/motore.js:
    tutto passa da S("chiave") con {variabili} per i valori dinamici.
    ------------------------------------------------------------
+   M5.4.5:
+   - Aggiunte le 7 chiavi della REGOLA mostrata da Sequenza dopo la
+     risposta giusta: g_seq_regola + g_seq_reg_fib / _quadrati /
+     _cubi / _diff / _intrecciata / _primi (IT/EN/ES).
    M5.4.4:
    - Aggiunte le chiavi di SEQUENZA e ANALOGIA (intro, HUD,
      domanda, feedback, fine, cause, dettagli di responso):
@@ -107,7 +111,7 @@ const STRINGHE = {
     g_st_sim_v: "vittoria col Guardiano, {v} vite residue",
     g_st_sim_m: "fermata all'ondata {n}",
 
-    /* --- Sequenza di numeri (v1.0) --- */
+    /* --- Sequenza di numeri (v1.1) --- */
     g_seq_intro_tit2: "DI NUMERI",
     g_seq_intro1: "Guarda la serie di numeri.",
     g_seq_intro2: "Trova la regola che li lega.",
@@ -129,6 +133,15 @@ const STRINGHE = {
     g_seq_causa_tempo: "tempo scaduto",
     g_seq_hud: "sequenza",
     g_seq_hud_tempo: "tempo",
+
+    /* --- Sequenza: regola mostrata alla soluzione (M5.4.5) --- */
+    g_seq_regola: "regola: {r}",
+    g_seq_reg_fib: "somma degli ultimi due",
+    g_seq_reg_quadrati: "quadrati",
+    g_seq_reg_cubi: "cubi",
+    g_seq_reg_diff: "differenza +1 a ogni passo",
+    g_seq_reg_intrecciata: "due serie alternate (+{p} e +{q})",
+    g_seq_reg_primi: "numeri primi",
 
     /* --- Analogia di parole (v1.0) --- */
     g_ana_intro_tit2: "DI PAROLE",
@@ -257,7 +270,7 @@ const STRINGHE = {
     g_st_sim_v: "victory over the Guardian, {v} lives left",
     g_st_sim_m: "stopped at wave {n}",
 
-    /* --- Number sequence (v1.0) --- */
+    /* --- Number sequence (v1.1) --- */
     g_seq_intro_tit2: "OF NUMBERS",
     g_seq_intro1: "Look at the series of numbers.",
     g_seq_intro2: "Find the rule that links them.",
@@ -279,6 +292,15 @@ const STRINGHE = {
     g_seq_causa_tempo: "time up",
     g_seq_hud: "sequence",
     g_seq_hud_tempo: "time",
+
+    /* --- Sequence: rule shown on solving (M5.4.5) --- */
+    g_seq_regola: "rule: {r}",
+    g_seq_reg_fib: "sum of the last two",
+    g_seq_reg_quadrati: "squares",
+    g_seq_reg_cubi: "cubes",
+    g_seq_reg_diff: "difference +1 at each step",
+    g_seq_reg_intrecciata: "two interleaved series (+{p} and +{q})",
+    g_seq_reg_primi: "prime numbers",
 
     /* --- Word analogy (v1.0) --- */
     g_ana_intro_tit2: "OF WORDS",
@@ -407,7 +429,7 @@ const STRINGHE = {
     g_st_sim_v: "victoria sobre el Guardián, {v} vidas restantes",
     g_st_sim_m: "detenido en la oleada {n}",
 
-    /* --- Secuencia de números (v1.0) --- */
+    /* --- Secuencia de números (v1.1) --- */
     g_seq_intro_tit2: "DE NÚMEROS",
     g_seq_intro1: "Mira la serie de números.",
     g_seq_intro2: "Encuentra la regla que los une.",
@@ -429,6 +451,15 @@ const STRINGHE = {
     g_seq_causa_tempo: "tiempo agotado",
     g_seq_hud: "secuencia",
     g_seq_hud_tempo: "tiempo",
+
+    /* --- Secuencia: regla mostrada al resolver (M5.4.5) --- */
+    g_seq_regola: "regla: {r}",
+    g_seq_reg_fib: "suma de los dos últimos",
+    g_seq_reg_quadrati: "cuadrados",
+    g_seq_reg_cubi: "cubos",
+    g_seq_reg_diff: "diferencia +1 en cada paso",
+    g_seq_reg_intrecciata: "dos series intercaladas (+{p} y +{q})",
+    g_seq_reg_primi: "números primos",
 
     /* --- Analogía de palabras (v1.0) --- */
     g_ana_intro_tit2: "DE PALABRAS",
