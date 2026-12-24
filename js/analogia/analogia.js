@@ -90,7 +90,7 @@
     { rel: "rifugio", liv: 1, coppie: [
       ["ORSO", "TANA"], ["UCCELLO", "NIDO"], ["APE", "ARNIA"], ["CANE", "CUCCIA"],
       ["CAVALLO", "STALLA"], ["FORMICA", "FORMICAIO"], ["PECORA", "OVILE"],
-      ["CONIGLIO", "CONIGLIERA"], ["RAGNO", "TELA"], ["LUPO", "TANA"] ]},
+      ["MUCCA", "STALLA"], ["RAGNO", "TELA"], ["LUPO", "TANA"] ]},
 
     { rel: "luogo di lavoro", liv: 1, coppie: [
       ["MEDICO", "OSPEDALE"], ["CUOCO", "CUCINA"], ["MAESTRO", "SCUOLA"],
