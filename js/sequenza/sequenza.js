@@ -1,30 +1,24 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/sequenza/sequenza.js
-   v1.3 — SEQUENZA DI NUMERI E FIGURE (canvas 2D, seed deterministico)
+   v1.4 — LA SEQUENZA (solo numeri · canvas 2D, seed deterministico)
    ----------------------------------------------------------------------------
-   NOVITA' v1.3 (richiesta post-test):
-   - TESTI PIU' GRANDI sulla schermata d'ingresso (titolo 46 px, corpo 21 px,
-     meta 16 px, "tocca per iniziare" 20 px) e su quella di fine partita;
-     etichette in gioco piu' leggibili (domanda 16 px, regola 17 px, vite 15 px).
-   - TEMPO MASSIMO 2 MINUTI (120 s, era 240).
-   - DIFFICOLTA' ALZATA:
-       * piano dei livelli [1,2,2,3,3,3] (era [1,1,2,2,3,3]);
-       * numeri: passi piu' grandi (aritmetica fino a +14, alternata +7/-5,
-         geometrica con k=2/3/4, fibonacci piu' alti, quadrati e cubi piu'
-         grandi, differenze crescenti piu' ripide, intrecciata con p,q 2..8,
-         primi da indice 0..6);
-       * figure: rotazione di 45° e 30°, conteggio a +2/+3, ciclo di 3 forme,
-         quadrato che cresce di 4..7, anello a 8 slot, poligoni fino a 10 lati,
-         frazione con den 8/10, conteggio in progressione triangolare (1,2,4,7,11…).
-       * il validatore copre anche la progressione triangolare dei pallini.
+   NOVITA' v1.4:
+   - SOLO NUMERI: eliminate le 8 famiglie di figure (rotazione, punti, forma,
+     quadrato, slot, poligono, frazione, prog). Il piano del giorno e' fatto
+     di 6 serie numeriche; SQ_infoGiorno().tipi e' sempre ["num"].
+   - INTRO PIU' LEGGIBILE: testo scuro pieno su pannello bianco, corpo 24 px,
+     meta 20 px, invito 24 px, e una mini-serie di esempio al posto dei
+     micromotivi di figure.
+   - HUD UNICA: fascia, metriche, tempo e vite passano da CYS_HUD, come negli
+     altri giochi. A sinistra: serie n/6 e punti correnti; centro: tempo;
+     destra: vite (pip oro).
+   - Timer: parte al primo tocco, non piu' durante la schermata d'ingresso.
    ----------------------------------------------------------------------------
-   v1.2 (invariata): tessere 70x70, opzioni 198x78, 8 famiglie di figure,
-     mix intercalato figura/numero (dispari figura, pari numero), SQ_infoGiorno
-     con `tipi`.
-   v1.1: tutti i testi via stringhe.js (IT/EN/ES).
-   v1.0: 9 famiglie numeriche, distrattori per derivazione, validatore.
-
+   Da aggiornare in stringhe.js (IT/EN/ES):
+     g_seq_intro_tit2  "DI NUMERI E FIGURE"  ->  "DI NUMERI" (e equivalenti)
+     g_seq_hud_punti   nuova chiave: "punti" / "points" / "puntos"
+   ----------------------------------------------------------------------------
    Contratto (invariato):
      window.avviaSequenza(seed, fine [, contenitore])
      window.SQ_infoGiorno(seed) -> { nDomande, livelli, famiglie, tipi }
@@ -35,7 +29,7 @@
     LARGHEZZA: 480, ALTEZZA: 854,
     NUM_DOMANDE: 6,
     VITE: 3,
-    TETTO_TEMPO_S: 120,          /* v1.3: 2 minuti */
+    TETTO_TEMPO_S: 120,
     LIVELLI: [1, 2, 2, 3, 3, 3]
   };
 
@@ -53,7 +47,6 @@
   function _ora() {
     return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
   }
-  function _clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function _intero(r, lo, hi) { return lo + Math.floor(r() * (hi - lo + 1)); }
   function _mischia(arr, r) {
     var a = arr.slice();
@@ -67,9 +60,10 @@
   /* --------------------- testi via stringhe.js -------------------------- */
   var _FALLBACK = {
     g_seq_hud: "sequenza",
+    g_seq_hud_punti: "punti",
     g_seq_hud_tempo: "tempo",
     g_seq_nome: "La Sequenza",
-    g_seq_intro_tit2: "DI NUMERI E FIGURE",
+    g_seq_intro_tit2: "DI NUMERI",
     g_seq_intro1: "Guarda la serie.",
     g_seq_intro2: "Trova la regola che la lega.",
     g_seq_intro3: "Scegli cosa viene dopo.",
@@ -88,23 +82,13 @@
     g_seq_det_m: "fermata alla sequenza {i}/{n}, {c} corrette",
     g_seq_causa_vite: "vite esaurite",
     g_seq_causa_tempo: "tempo scaduto",
-    /* regole numeriche */
     g_seq_regola: "regola: {r}",
     g_seq_reg_fib: "somma degli ultimi due",
     g_seq_reg_quadrati: "quadrati",
     g_seq_reg_cubi: "cubi",
     g_seq_reg_diff: "differenza +1 a ogni passo",
     g_seq_reg_intrecciata: "due serie alternate (+{p} e +{q})",
-    g_seq_reg_primi: "numeri primi",
-    /* regole delle figure */
-    g_seq_reg_rot: "gira di {d}° a ogni passo",
-    g_seq_reg_punti: "aggiunge {d} per volta",
-    g_seq_reg_forma: "le forme si ripetono in ciclo",
-    g_seq_reg_quad: "il quadrato cresce di {d}",
-    g_seq_reg_slot: "avanza di uno slot in senso orario",
-    g_seq_reg_lati: "un lato in più a ogni passo",
-    g_seq_reg_fraz: "una fetta in più a ogni passo",
-    g_seq_reg_prog: "cresce di {d} in più a ogni passo"
+    g_seq_reg_primi: "numeri primi"
   };
 
   function _S(chiave, params) {
@@ -127,25 +111,9 @@
     differenze: "g_seq_reg_diff",
     primi: "g_seq_reg_primi"
   };
-  var _REG_FIG = {
-    rotazione: "g_seq_reg_rot",
-    punti: "g_seq_reg_punti",
-    forma: "g_seq_reg_forma",
-    quadrato: "g_seq_reg_quad",
-    slot: "g_seq_reg_slot",
-    poligono: "g_seq_reg_lati",
-    frazione: "g_seq_reg_fraz",
-    prog: "g_seq_reg_prog"
-  };
 
   function _regola(it) {
     if (!it) return "";
-    if (_REG_FIG[it.famiglia]) {
-      var par = (it.famiglia === "rotazione" || it.famiglia === "quadrato" ||
-                 it.famiglia === "punti" || it.famiglia === "prog")
-        ? { d: it.passo != null ? it.passo : "" } : null;
-      return _S(_REG_FIG[it.famiglia], par);
-    }
     if (it.famiglia === "quadrati") {
       return it.regola === "cubi" ? _S("g_seq_reg_cubi") : _S("g_seq_reg_quadrati");
     }
@@ -170,215 +138,6 @@
     var f = window.CYS_AUDIO[nome];
     if (typeof f !== "function") return;
     try { f(arg); } catch (e) { /* audio non critico */ }
-  }
-
-  /* =========================================================================
-     FIGURE — descrittori
-     ========================================================================= */
-
-  var FORME = ["cerchio", "quadrato", "triangolo", "esagono"];
-
-  function _eqFig(a, b) {
-    if (!a || !b) return false;
-    return a.k === b.k && a.v === b.v && a.tot === b.tot && a.den === b.den;
-  }
-
-  function _distrFig(ris, candidati, termini) {
-    var out = [], i, j;
-    for (i = 0; i < candidati.length && out.length < 3; i++) {
-      var c = candidati[i];
-      if (!c || c.v == null || c.v <= 0) continue;
-      if (_eqFig(c, ris)) continue;
-      var viet = false;
-      for (j = 0; j < termini.length; j++) if (_eqFig(c, termini[j])) { viet = true; break; }
-      if (viet) continue;
-      var dup = false;
-      for (j = 0; j < out.length; j++) if (_eqFig(c, out[j])) { dup = true; break; }
-      if (dup) continue;
-      out.push(c);
-    }
-    return out;
-  }
-
-  var FIG_FAMIGLIE = [
-    { id: "rotazione", liv: 1, gen: function (r, liv) {
-      var step = liv >= 3 ? (r() < 0.5 ? 30 : 45) : 45;
-      var start = Math.floor(r() * (360 / step)) * step;
-      var t = [], i;
-      for (i = 0; i < 5; i++) t.push({ k: "ago", v: (start + step * i) % 360 });
-      var ris = { k: "ago", v: (start + step * 5) % 360 };
-      var cand = [
-        { k: "ago", v: (ris.v + step) % 360 },
-        { k: "ago", v: (ris.v - step + 360) % 360 },
-        { k: "ago", v: (ris.v + 180) % 360 },
-        { k: "ago", v: (ris.v + 90) % 360 },
-        { k: "ago", v: (ris.v + 45) % 360 },
-        { k: "ago", v: (ris.v + 30) % 360 },
-        { k: "ago", v: (ris.v + 15) % 360 }
-      ];
-      return { termini: t, risposta: ris, distr: _distrFig(ris, cand, t),
-               passo: step, regola: step + "\u00b0" };
-    }},
-
-    { id: "punti", liv: 1, gen: function (r, liv) {
-      var d = liv >= 3 ? 3 : (r() < 0.6 ? 2 : 1);
-      var a = 1 + Math.floor(r() * 2);
-      while (a + 4 * d > 12 && d > 1) d--;
-      var t = [], i;
-      for (i = 0; i < 5; i++) t.push({ k: "punti", v: a + d * i });
-      var ris = { k: "punti", v: a + d * 5 };
-      var cand = [];
-      for (i = 1; i <= 5; i++) { cand.push({ k: "punti", v: ris.v + i }); cand.push({ k: "punti", v: ris.v - i }); }
-      return { termini: t, risposta: ris, distr: _distrFig(ris, cand, t),
-               passo: d, regola: "+ " + d };
-    }},
-
-    { id: "forma", liv: 1, gen: function (r, liv) {
-      var p = 3;
-      var pool = _mischia(FORME, r).slice(0, p);
-      var idx = [], i;
-      for (i = 0; i < p; i++) idx.push(FORME.indexOf(pool[i]));
-      var t = [];
-      for (i = 0; i < 5; i++) t.push({ k: "forma", v: idx[i % p] });
-      var ris = { k: "forma", v: idx[5 % p] };
-      var cand = [];
-      for (i = 0; i < FORME.length; i++) cand.push({ k: "forma", v: i });
-      return { termini: t, risposta: ris, distr: _distrFig(ris, cand, t), regola: "" };
-    }},
-
-    { id: "quadrato", liv: 2, gen: function (r, liv) {
-      var d = 4 + Math.floor(r() * 4);
-      var a = 14 + Math.floor(r() * 8);
-      while (a + d * 5 > 52 && d > 3) d--;
-      while (a + d * 5 > 52 && a > 10) a--;
-      var t = [], i;
-      for (i = 0; i < 5; i++) t.push({ k: "quadrato", v: a + d * i });
-      var ris = { k: "quadrato", v: a + d * 5 };
-      var cand = [
-        { k: "quadrato", v: ris.v + d }, { k: "quadrato", v: ris.v - d },
-        { k: "quadrato", v: ris.v + 1 }, { k: "quadrato", v: ris.v - 1 },
-        { k: "quadrato", v: ris.v + d + 2 }, { k: "quadrato", v: ris.v - d - 2 }
-      ];
-      return { termini: t, risposta: ris, distr: _distrFig(ris, cand, t),
-               passo: d, regola: "" };
-    }},
-
-    { id: "slot", liv: 2, gen: function (r, liv) {
-      var tot = 8;
-      var i0 = Math.floor(r() * tot);
-      var t = [], i;
-      for (i = 0; i < 5; i++) t.push({ k: "slot", v: (i0 + i) % tot, tot: tot });
-      var ris = { k: "slot", v: (i0 + 5) % tot, tot: tot };
-      var cand = [
-        { k: "slot", v: (ris.v + 1) % tot, tot: tot },
-        { k: "slot", v: (ris.v - 1 + tot) % tot, tot: tot },
-        { k: "slot", v: (ris.v + 2) % tot, tot: tot },
-        { k: "slot", v: (ris.v - 2 + tot) % tot, tot: tot },
-        { k: "slot", v: (ris.v + 4) % tot, tot: tot }
-      ];
-      return { termini: t, risposta: ris, distr: _distrFig(ris, cand, t), regola: "" };
-    }},
-
-    { id: "poligono", liv: 2, gen: function (r, liv) {
-      var a = 3 + Math.floor(r() * 3);
-      var t = [], i;
-      for (i = 0; i < 5; i++) t.push({ k: "poligono", v: a + i });
-      var ris = { k: "poligono", v: a + 5 };
-      var cand = [
-        { k: "poligono", v: ris.v + 1 }, { k: "poligono", v: ris.v - 1 },
-        { k: "poligono", v: ris.v + 2 }, { k: "poligono", v: ris.v - 2 },
-        { k: "poligono", v: ris.v + 3 }, { k: "poligono", v: ris.v - 3 }
-      ];
-      return { termini: t, risposta: ris, distr: _distrFig(ris, cand, t), regola: "" };
-    }},
-
-    { id: "frazione", liv: 3, gen: function (r, liv) {
-      var den = (r() < 0.5) ? 8 : 10;
-      var a = 1 + Math.floor(r() * 3);
-      var t = [], i;
-      for (i = 0; i < 5; i++) t.push({ k: "frazione", v: a + i, den: den });
-      var ris = { k: "frazione", v: a + 5, den: den };
-      var cand = [
-        { k: "frazione", v: ris.v + 1, den: den }, { k: "frazione", v: ris.v - 1, den: den },
-        { k: "frazione", v: ris.v + 2, den: den }, { k: "frazione", v: ris.v - 2, den: den },
-        { k: "frazione", v: ris.v + 1, den: den + 2 }
-      ];
-      return { termini: t, risposta: ris, distr: _distrFig(ris, cand, t), regola: "" };
-    }},
-
-    { id: "prog", liv: 3, gen: function (r, liv) {
-      /* progressione triangolare: 1, 2, 4, 7, 11 → 16 */
-      var a = 1;
-      var v = a, add = 1, t = [v], i;
-      for (i = 0; i < 4; i++) { v += add; add++; t.push(v); }
-      var risV = v + add;
-      var t2 = [], j;
-      for (j = 0; j < 5; j++) t2.push({ k: "punti", v: t[j] });
-      var ris = { k: "punti", v: risV };
-      var cand = [
-        { k: "punti", v: risV + 1 }, { k: "punti", v: risV - 1 },
-        { k: "punti", v: risV + 2 }, { k: "punti", v: risV - 2 },
-        { k: "punti", v: risV + 3 }, { k: "punti", v: risV - 3 },
-        { k: "punti", v: t[4] + 2 }
-      ];
-      return { termini: t2, risposta: ris, distr: _distrFig(ris, cand, t2),
-               passo: add - 1, regola: "" };
-    }}
-  ];
-
-  /* regole semplici che spiegano le cinque figure: se due danno
-     proseguimenti diversi, l'item e' ambiguo e viene scartato */
-  function _regoleFigValide(t) {
-    var out = [], k = t[0].k, i, ok, d, p;
-    for (i = 1; i < t.length; i++) if (t[i].k !== k) return out;
-
-    if (k === "forma") {
-      for (p = 1; p <= 4; p++) {
-        ok = true;
-        for (i = p; i < t.length; i++) if (t[i].v !== t[i - p].v) { ok = false; break; }
-        if (ok) { out.push({ k: "forma", v: t[5 - p].v }); break; }
-      }
-      return out;
-    }
-    if (k === "ago") {
-      d = ((t[1].v - t[0].v) % 360 + 360) % 360;
-      for (i = 2; i < t.length; i++) {
-        if (((t[i].v - t[i - 1].v) % 360 + 360) % 360 !== d) return out;
-      }
-      out.push({ k: "ago", v: (t[4].v + d) % 360 });
-      return out;
-    }
-
-    /* "punti": passo costante oppure progressione triangolare (v1.3) */
-    if (k === "punti") {
-      var diffs = [];
-      for (i = 1; i < t.length; i++) diffs.push(t[i].v - t[i - 1].v);
-      var same = true;
-      for (i = 1; i < diffs.length; i++) if (diffs[i] !== diffs[0]) same = false;
-      if (same) { out.push({ k: "punti", v: t[4].v + diffs[0] }); return out; }
-      if (diffs.length >= 2) {
-        var dd = diffs[1] - diffs[0], tri = dd > 0;
-        for (i = 2; i < diffs.length; i++) if (diffs[i] - diffs[i - 1] !== dd) tri = false;
-        if (tri) {
-          out.push({ k: "punti", v: t[4].v + diffs[diffs.length - 1] + dd });
-        }
-      }
-      return out;
-    }
-
-    d = t[1].v - t[0].v;
-    for (i = 2; i < t.length; i++) if (t[i].v - t[i - 1].v !== d) return out;
-    var ris = { k: k, v: t[4].v + d };
-    if (k === "slot") ris.tot = t[0].tot;
-    if (k === "frazione") ris.den = t[0].den;
-    out.push(ris);
-    return out;
-  }
-
-  function _scegliFamigliaFig(r, liv) {
-    var cand = [], i;
-    for (i = 0; i < FIG_FAMIGLIE.length; i++) if (FIG_FAMIGLIE[i].liv <= liv) cand.push(FIG_FAMIGLIE[i]);
-    return cand[Math.floor(r() * cand.length)];
   }
 
   /* =========================================================================
@@ -571,36 +330,12 @@
              opzioni: _mischia([a + d * 5, a + d * 6, a + d * 4, a + d * 5 + 1], r) };
   }
 
-  function _generaItemFig(r, liv) {
-    var tent = 0, it, fam;
-    while (tent < 60) {
-      tent++;
-      fam = _scegliFamigliaFig(r, liv);
-      it = fam.gen(r, liv);
-      var regole = _regoleFigValide(it.termini);
-      if (regole.length !== 1 || !_eqFig(regole[0], it.risposta)) continue;
-      if (it.distr.length < 3) continue;
-      it.famiglia = fam.id;
-      it.tipo = "fig";
-      it.opzioni = _mischia([it.risposta].concat(it.distr), r);
-      return it;
-    }
-    var t = [], i;
-    for (i = 0; i < 5; i++) t.push({ k: "poligono", v: 3 + i });
-    var ris = { k: "poligono", v: 8 };
-    return { termini: t, risposta: ris, tipo: "fig", famiglia: "poligono", regola: "",
-             passo: 1,
-             opzioni: _mischia([ris, { k: "poligono", v: 9 },
-                                { k: "poligono", v: 10 }, { k: "poligono", v: 11 }], r) };
-  }
-
-  /* PIANO DEL GIORNO — mix intercalato: figura, numero, figura, numero… */
+  /* PIANO DEL GIORNO — v1.4: solo serie numeriche */
   function _generaGiorno(seed) {
     var r = _mulberry32(((seed >>> 0) ^ 0xA5A5A5A5) >>> 0);
     var out = [], i;
     for (i = 0; i < SQ_CONFIG.LIVELLI.length; i++) {
-      var liv = SQ_CONFIG.LIVELLI[i];
-      out.push((i % 2 === 0) ? _generaItemFig(r, liv) : _generaItem(r, liv));
+      out.push(_generaItem(r, SQ_CONFIG.LIVELLI[i]));
     }
     return out;
   }
@@ -609,7 +344,7 @@
   window.SQ_infoGiorno = function (seed) {
     var dom = _generaGiorno((seed >>> 0));
     var fam = [], tipi = [], i;
-    for (i = 0; i < dom.length; i++) { fam.push(dom[i].famiglia); tipi.push(dom[i].tipo); }
+    for (i = 0; i < dom.length; i++) { fam.push(dom[i].famiglia); tipi.push("num"); }
     return { nDomande: dom.length, livelli: SQ_CONFIG.LIVELLI.slice(),
              famiglie: fam, tipi: tipi };
   };
@@ -733,126 +468,10 @@
       ctx.closePath();
     }
 
-    /* ---------------------- figure ---------------------------------------- */
-
-    function _poligono(colore, n, cx, cy, R) {
-      ctx.beginPath();
-      for (var i = 0; i < n; i++) {
-        var a = -Math.PI / 2 + (i / n) * Math.PI * 2;
-        var x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.fillStyle = colore;
-      ctx.fill();
-    }
-
-    function _formaGeometrica(colore, idx, cx, cy, R) {
-      if (idx === 0) {
-        ctx.beginPath(); ctx.arc(cx, cy, R * 0.85, 0, Math.PI * 2);
-        ctx.fillStyle = colore; ctx.fill();
-      } else if (idx === 1) {
-        ctx.fillStyle = colore;
-        ctx.fillRect(cx - R * 0.78, cy - R * 0.78, R * 1.56, R * 1.56);
-      } else if (idx === 2) {
-        _poligono(colore, 3, cx, cy + R * 0.1, R * 0.95);
-      } else {
-        _poligono(colore, 6, cx, cy, R * 0.9);
-      }
-    }
-
-    function _torta(colore, num, den, cx, cy, R) {
-      var i;
-      if (num >= den) {
-        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
-        ctx.fillStyle = colore; ctx.fill();
-        return;
-      }
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + (num / den) * Math.PI * 2, false);
-      ctx.closePath();
-      ctx.fillStyle = colore; ctx.fill();
-
-      for (i = 0; i < den; i++) {
-        var a = -Math.PI / 2 + (i / den) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
-        ctx.strokeStyle = colore; ctx.lineWidth = 1.2;
-        ctx.globalAlpha = 0.4; ctx.stroke(); ctx.globalAlpha = 1;
-      }
-      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
-      ctx.strokeStyle = colore; ctx.lineWidth = 2.2; ctx.stroke();
-    }
-
-    function _disegnaFigura(colore, d, cx, cy, box) {
-      var v = d.v, i;
-      ctx.save();
-      ctx.strokeStyle = colore;
-      ctx.fillStyle = colore;
-      ctx.lineWidth = 2.6;
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-
-      if (d.k === "ago") {
-        var R = box * 0.86;
-        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
-        var a = (v - 90) * Math.PI / 180;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + Math.cos(a) * R * 0.84, cy + Math.sin(a) * R * 0.84);
-        ctx.stroke();
-        ctx.beginPath(); ctx.arc(cx, cy, 3.4, 0, Math.PI * 2); ctx.fill();
-
-      } else if (d.k === "punti") {
-        var cols = v <= 3 ? v : (v <= 4 ? 2 : (v <= 6 ? 3 : 4));
-        if (v === 16) cols = 4;
-        var rows = Math.ceil(v / cols);
-        var step = Math.min(box * 1.72 / cols, box * 1.72 / rows);
-        var rDot = Math.max(2.2, Math.min(5, step * 0.3));
-        var ox = cx - (cols - 1) * step / 2;
-        var oy = cy - (rows - 1) * step / 2;
-        for (i = 0; i < v; i++) {
-          var cxx = ox + (i % cols) * step;
-          var cyy = oy + Math.floor(i / cols) * step;
-          ctx.beginPath(); ctx.arc(cxx, cyy, rDot, 0, Math.PI * 2); ctx.fill();
-        }
-
-      } else if (d.k === "forma") {
-        _formaGeometrica(colore, v, cx, cy, box * 0.78);
-
-      } else if (d.k === "quadrato") {
-        var l = Math.max(8, Math.min(v, 54));
-        ctx.fillRect(cx - l / 2, cy - l / 2, l, l);
-
-      } else if (d.k === "slot") {
-        var tot = d.tot || 8;
-        var Rs = box * 0.8;
-        for (i = 0; i < tot; i++) {
-          var ang = -Math.PI / 2 + (i / tot) * Math.PI * 2;
-          var px = cx + Math.cos(ang) * Rs, py = cy + Math.sin(ang) * Rs;
-          ctx.beginPath(); ctx.arc(px, py, tot > 6 ? 3.8 : 4.6, 0, Math.PI * 2);
-          if (i === (v % tot)) {
-            ctx.fill();
-          } else {
-            ctx.globalAlpha = 0.28; ctx.fill(); ctx.globalAlpha = 1;
-          }
-        }
-
-      } else if (d.k === "poligono") {
-        _poligono(colore, v, cx, cy, box * 0.82);
-
-      } else if (d.k === "frazione") {
-        _torta(colore, v, d.den || 4, cx, cy, box * 0.84);
-      }
-      ctx.restore();
-    }
-
     /* --------------------------- tessere --------------------------------- */
-    function _tessera(x, y, w, h, valore, stato) {
+    function _tessera(x, y, w, h, valore, stato, scala) {
       var r = 10;
-      var eFig = (valore && typeof valore === "object");
+      var sc = scala || 1;
       ctx.save();
 
       if (stato === "slot") {
@@ -865,7 +484,7 @@
         _rr(x + 1, y + 1, w - 2, h - 2, r); ctx.stroke();
         ctx.setLineDash([]);
         ctx.fillStyle = "rgba(59,76,202," + (0.45 + 0.35 * battio).toFixed(2) + ")";
-        ctx.font = "bold 28px " + font;
+        ctx.font = "bold " + Math.round(28 * sc) + "px " + font;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("?", x + w / 2, y + h / 2 + 1);
@@ -920,21 +539,15 @@
       ctx.lineWidth = 1.5;
       _rr(x + 1, y + 1, w - 2, h - 2, r); ctx.stroke();
 
-      /* contenuto */
-      if (eFig) {
-        var col = (stato === "accesa" || stato === "giusta") ? "#FFFDF5"
-                : (stato === "spenta" ? "rgba(90,80,60,0.55)" : "#3B4CCA");
-        _disegnaFigura(col, valore, x + w / 2, y + h / 2, Math.min(w, h) * 0.30);
-      } else {
-        ctx.fillStyle = (stato === "accesa" || stato === "giusta") ? "#FFFDF5"
-                      : (stato === "spenta" ? "rgba(90,80,60,0.55)" : "#1E2233");
-        var lung = String(valore).length;
-        var fs = lung >= 5 ? 16 : (lung === 4 ? 20 : (lung === 3 ? 26 : 31));
-        ctx.font = "bold " + fs + "px " + font;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(valore), x + w / 2, y + h / 2 + 1);
-      }
+      /* contenuto: solo cifre */
+      ctx.fillStyle = (stato === "accesa" || stato === "giusta") ? "#FFFDF5"
+                    : (stato === "spenta" ? "rgba(90,80,60,0.55)" : "#1E2233");
+      var lung = String(valore).length;
+      var base = lung >= 5 ? 16 : (lung === 4 ? 20 : (lung === 3 ? 26 : 31));
+      ctx.font = "bold " + Math.round(base * sc) + "px " + font;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(valore), x + w / 2, y + h / 2 + 1);
       ctx.restore();
     }
 
@@ -985,18 +598,12 @@
       ctx.lineWidth = 1.5;
       _rr(z.x + 1, z.y + 1, z.w - 2, z.h - 2, r); ctx.stroke();
 
-      if (valore && typeof valore === "object") {
-        var col = (stato === "giusta" || stato === "sbagliata") ? "#FFFDF5"
-                : (stato === "spenta" ? "rgba(90,80,60,0.5)" : "#3B4CCA");
-        _disegnaFigura(col, valore, z.x + z.w / 2, z.y + z.h / 2, Math.min(z.w, z.h) * 0.26);
-      } else {
-        ctx.fillStyle = (stato === "giusta" || stato === "sbagliata") ? "#FFFDF5"
-                      : (stato === "spenta" ? "rgba(90,80,60,0.5)" : "#1E2233");
-        ctx.font = "bold 32px " + font;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(valore), z.x + z.w / 2, z.y + z.h / 2 + 2);
-      }
+      ctx.fillStyle = (stato === "giusta" || stato === "sbagliata") ? "#FFFDF5"
+                    : (stato === "spenta" ? "rgba(90,80,60,0.5)" : "#1E2233");
+      ctx.font = "bold 32px " + font;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(valore), z.x + z.w / 2, z.y + z.h / 2 + 2);
 
       if (stato === "sbagliata") {
         ctx.strokeStyle = "rgba(255,255,255,0.95)";
@@ -1019,24 +626,39 @@
     }
 
     function _disegnaHUD() {
-      ctx.fillStyle = "rgba(30,34,51,0.92)";
-      ctx.fillRect(0, 0, W, 22);
-      if (window.CYS_HUD && typeof CYS_HUD.fascia === "function") {
-        var z = CYS_HUD.fascia(ctx, W);
-        CYS_HUD.voce(ctx, z.xo, z.y, _S("g_seq_hud"), (S.idx + 1) + "/" + piano.length);
-        if (CYS_HUD.centro) CYS_HUD.centro(ctx, z.xc, z.y, _formattaTempo(SQ_CONFIG.TETTO_TEMPO_S - S.tempo));
-        else CYS_HUD.voce(ctx, z.xc, z.y, _S("g_seq_hud_tempo"), _formattaTempo(SQ_CONFIG.TETTO_TEMPO_S - S.tempo));
-        CYS_HUD.vite(ctx, z.xd, z.y, Math.max(S.vite, 0), SQ_CONFIG.VITE, "#8b9cff");
+      var p = _punti().tot;
+      if (window.CYS_HUD && typeof window.CYS_HUD.fascia === "function") {
+        var z = window.CYS_HUD.fascia(ctx, W);
+        var fineX = window.CYS_HUD.voce(ctx, z.xo, z.y, _S("g_seq_hud"),
+                                        (S.idx + 1) + "/" + piano.length);
+        if (typeof window.CYS_HUD.voce === "function") {
+          window.CYS_HUD.voce(ctx, fineX + 14, z.y, _S("g_seq_hud_punti"), String(p));
+        }
+        if (typeof window.CYS_HUD.centro === "function") {
+          window.CYS_HUD.centro(ctx, z.xc, z.y, _formattaTempo(SQ_CONFIG.TETTO_TEMPO_S - S.tempo));
+        } else {
+          window.CYS_HUD.voce(ctx, z.xc, z.y, _S("g_seq_hud_tempo"),
+                              _formattaTempo(SQ_CONFIG.TETTO_TEMPO_S - S.tempo));
+        }
+        if (typeof window.CYS_HUD.vite === "function") {
+          window.CYS_HUD.vite(ctx, z.xd, z.y, Math.max(S.vite, 0), SQ_CONFIG.VITE, "#ffd166");
+        }
       } else {
+        ctx.save();
+        ctx.fillStyle = "rgba(10,10,18,0.55)";
+        ctx.fillRect(0, 0, W, 22);
         ctx.font = "bold 13px " + font;
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = "#f0ede6";
+        ctx.textBaseline = "alphabetic";
         ctx.textAlign = "left";
-        ctx.fillText(_S("g_seq_hud").toUpperCase() + " " + (S.idx + 1) + "/" + piano.length, 10, 15);
+        ctx.fillText(_S("g_seq_hud") + " " + (S.idx + 1) + "/" + piano.length, 8, 15);
+        ctx.fillText(_S("g_seq_hud_punti") + " " + p, 120, 15);
         ctx.textAlign = "center";
         ctx.fillText(_formattaTempo(SQ_CONFIG.TETTO_TEMPO_S - S.tempo), W / 2, 15);
         ctx.textAlign = "right";
-        ctx.fillStyle = "#9fb0ff";
-        ctx.fillText("\u2665 " + Math.max(S.vite, 0), W - 10, 15);
+        ctx.fillStyle = "#ffd166";
+        ctx.fillText("\u2665 " + Math.max(S.vite, 0), W - 8, 15);
+        ctx.restore();
       }
       ctx.textAlign = "left";
     }
@@ -1046,12 +668,12 @@
       var it = piano[S.idx];
 
       ctx.textAlign = "center";
-      ctx.fillStyle = "#3B4CCA";
-      ctx.font = "bold 18px " + font;
-      ctx.fillText(_S("g_seq_hud").toUpperCase(), W / 2, 58);
-      ctx.fillStyle = "rgba(30,34,51,0.62)";
-      ctx.font = "16px " + font;
-      ctx.fillText(_S("g_seq_domanda"), W / 2, 84);
+      ctx.fillStyle = "#2b39a0";
+      ctx.font = "bold 20px " + font;
+      ctx.fillText(_S("g_seq_hud").toUpperCase(), W / 2, 60);
+      ctx.fillStyle = "rgba(30,34,51,0.78)";
+      ctx.font = "18px " + font;
+      ctx.fillText(_S("g_seq_domanda"), W / 2, 88);
 
       /* pannello */
       var px = 18, py = 200, pw = W - 36, ph = 176;
@@ -1086,20 +708,20 @@
 
       if (S.fase === "ok") {
         ctx.textAlign = "center";
-        ctx.fillStyle = "rgba(59,76,202,0.9)";
-        ctx.font = "bold 18px " + font;
+        ctx.fillStyle = "rgba(43,57,160,0.95)";
+        ctx.font = "bold 19px " + font;
         ctx.fillText(_S("g_seq_regola", { r: _regola(it) }), W / 2, 408);
       }
       if (S.fase === "ko" && S.scelto >= 0) {
         ctx.textAlign = "center";
-        ctx.fillStyle = "rgba(192,57,43,0.92)";
-        ctx.font = "bold 18px " + font;
+        ctx.fillStyle = "rgba(192,57,43,0.95)";
+        ctx.font = "bold 19px " + font;
         ctx.fillText(_S("g_seq_riprova"), W / 2, 408);
       }
 
       ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(30,34,51,0.55)";
-      ctx.font = "16px " + font;
+      ctx.fillStyle = "rgba(30,34,51,0.70)";
+      ctx.font = "17px " + font;
       ctx.fillText(_S("g_seq_vite_rimaste", { n: Math.max(S.vite, 0) }), W / 2, H - 22);
 
       /* la tessera in volo (snap magnetico) */
@@ -1115,86 +737,94 @@
         ctx.scale(sc, sc);
         ctx.fillStyle = "rgba(59,76,202,0.95)";
         _rr(-TILE_W / 2, -TILE_H / 2, TILE_W, TILE_H, 10); ctx.fill();
-        if (v.valore && typeof v.valore === "object") {
-          _disegnaFigura("#FFFDF5", v.valore, 0, 0, Math.min(TILE_W, TILE_H) * 0.30);
-        } else {
-          ctx.fillStyle = "#FFFDF5";
-          ctx.font = "bold 27px " + font;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(String(v.valore), 0, 1);
-        }
+        ctx.fillStyle = "#FFFDF5";
+        ctx.font = "bold 27px " + font;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(v.valore), 0, 1);
         ctx.restore();
       }
     }
 
     /* --------------------------- intro / fine ---------------------------- */
     function _disegnaIntro() {
-      ctx.fillStyle = "rgba(247,241,227,0.96)";
+      /* fondo pieno, chiaro e opaco */
+      var g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "#FBF6EA");
+      g.addColorStop(1, "#EFE6D2");
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
 
       ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
 
-      /* titolo (v1.3: piu' grande) */
-      ctx.fillStyle = "#1E2233";
-      ctx.font = "bold 52px " + font;
-      ctx.fillText(_S("g_seq_nome"), W / 2, 208);
+      /* titolo e sottotitolo */
+      ctx.fillStyle = "#141826";
+      ctx.font = "bold 54px " + font;
+      ctx.fillText(_S("g_seq_nome"), W / 2, 178);
 
-      ctx.fillStyle = "#3B4CCA";
-      ctx.font = "bold 22px " + font;
-      ctx.fillText(_S("g_seq_intro_tit2"), W / 2, 250);
+      ctx.fillStyle = "#2b39a0";
+      ctx.font = "bold 26px " + font;
+      ctx.fillText(_S("g_seq_intro_tit2"), W / 2, 222);
 
-      /* pannello regole */
-      var px = 34, py = 292, pw = W - 68, ph = 290;
-      ctx.fillStyle = "rgba(60,44,20,0.10)";
+      /* pannello regole: bianco pieno, bordo marcato */
+      var px = 28, py = 268, pw = W - 56, ph = 318;
+      ctx.fillStyle = "rgba(60,44,20,0.14)";
       _rr(px + 1, py + 5, pw, ph, 18); ctx.fill();
-      ctx.fillStyle = "#FFFEFA";
+      ctx.fillStyle = "#FFFFFF";
       _rr(px, py, pw, ph, 18); ctx.fill();
-      ctx.strokeStyle = "rgba(59,76,202,0.18)";
-      ctx.lineWidth = 1.5;
-      _rr(px + 0.5, py + 0.5, pw - 1, ph - 1, 18); ctx.stroke();
+      ctx.strokeStyle = "rgba(43,57,160,0.30)";
+      ctx.lineWidth = 2;
+      _rr(px + 1, py + 1, pw - 2, ph - 2, 18); ctx.stroke();
 
-      /* tre righe, corpo grande */
-      ctx.fillStyle = "#1E2233";
-      ctx.font = "22px " + font;
+      /* tre righe, corpo grande, inchiostro pieno */
+      ctx.fillStyle = "#141826";
+      ctx.font = "24px " + font;
       ctx.fillText(_S("g_seq_intro1"), W / 2, py + 62);
-      ctx.fillText(_S("g_seq_intro2"), W / 2, py + 100);
-      ctx.fillText(_S("g_seq_intro3"), W / 2, py + 138);
+      ctx.fillText(_S("g_seq_intro2"), W / 2, py + 108);
+      ctx.fillText(_S("g_seq_intro3"), W / 2, py + 154);
 
-      /* tre micromotivi */
-      _disegnaFigura("#3B4CCA", { k: "poligono", v: 5 }, W / 2 - 84, py + 190, 26);
-      _disegnaFigura("#3B4CCA", { k: "ago", v: 90 }, W / 2, py + 190, 26);
-      _disegnaFigura("#3B4CCA", { k: "forma", v: 0 }, W / 2 + 84, py + 190, 26);
+      /* mini-serie di esempio: 2 5 8 ? */
+      var mw = 44, mg = 8, mTot = 4 * mw + 3 * mg;
+      var mx0 = Math.round((W - mTot) / 2), my = py + 190;
+      _tessera(mx0, my, mw, mw, 2, "normale", 0.62);
+      _tessera(mx0 + mw + mg, my, mw, mw, 5, "normale", 0.62);
+      _tessera(mx0 + 2 * (mw + mg), my, mw, mw, 8, "normale", 0.62);
+      _tessera(mx0 + 3 * (mw + mg), my, mw, mw, "?", "slot", 0.62);
 
-      ctx.fillStyle = "rgba(30,34,51,0.68)";
-      ctx.font = "17px " + font;
-      ctx.fillText(_S("g_seq_meta"), W / 2, py + 236);
+      /* meta e nota del giorno */
+      ctx.fillStyle = "#2A2E3D";
+      ctx.font = "20px " + font;
+      ctx.fillText(_S("g_seq_meta"), W / 2, py + 274);
 
-      ctx.fillStyle = "#3B4CCA";
-      ctx.font = "bold 17px " + font;
-      ctx.fillText(_S("g_seq_giorno"), W / 2, py + 266);
+      ctx.fillStyle = "#2b39a0";
+      ctx.font = "bold 19px " + font;
+      ctx.fillText(_S("g_seq_giorno"), W / 2, 646);
 
       /* invito */
-      ctx.fillStyle = "rgba(30,34,51,0.62)";
-      ctx.font = "bold 21px " + font;
-      ctx.fillText(_S("g_seq_tocca"), W / 2, 660);
+      ctx.fillStyle = "#141826";
+      ctx.font = "bold 24px " + font;
+      ctx.fillText(_S("g_seq_tocca"), W / 2, 716);
       ctx.textAlign = "left";
     }
 
     function _disegnaFine() {
-      ctx.fillStyle = "rgba(247,241,227,0.96)";
+      var g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "#FBF6EA");
+      g.addColorStop(1, "#EFE6D2");
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
       ctx.textAlign = "center";
 
-      ctx.fillStyle = S.risolto ? "#3B4CCA" : "#c0392b";
+      ctx.fillStyle = S.risolto ? "#2b39a0" : "#c0392b";
       ctx.font = "bold 40px " + font;
       ctx.fillText(_S(S.risolto ? "g_seq_ok_tit" : "g_seq_ko_tit"), W / 2, 250);
 
-      ctx.fillStyle = "#1E2233";
+      ctx.fillStyle = "#141826";
       ctx.font = "bold 30px " + font;
       ctx.fillText(_S("g_seq_corrette", { c: S.corrette, n: piano.length }), W / 2, 316);
 
-      ctx.fillStyle = "rgba(30,34,51,0.7)";
+      ctx.fillStyle = "rgba(30,34,51,0.80)";
       ctx.font = "19px " + font;
       ctx.fillText(_S("g_seq_tempo_tent", { t: Math.round(S.tempo), k: S.tentativi }), W / 2, 356);
 
@@ -1239,11 +869,6 @@
     }
 
     /* ---------------------------- eventi gioco --------------------------- */
-    function _uguale(a, b) {
-      if (a && typeof a === "object") return _eqFig(a, b);
-      return a === b;
-    }
-
     function _caricaDomanda() {
       S.fase = "domanda";
       S.scelto = -1;
@@ -1275,7 +900,7 @@
       S.scelto = i;
       _suono("colpo");
 
-      if (_uguale(valore, it.risposta)) {
+      if (valore === it.risposta) {
         S.fase = "ok";
         S.tAnim = 0;
         S.cascata = -1;
@@ -1312,7 +937,8 @@
     }
 
     function _update(dt) {
-      S.tempo += dt;
+      /* v1.4: il tempo scorre solo in partita */
+      if (S.fase !== "intro" && S.fase !== "fine") S.tempo += dt;
       if (S.scossa > 0) S.scossa -= dt;
       if (S.lampo > 0) S.lampo -= dt;
 
