@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — stringhe.js (M5.4.6)
+   CallYourShot — stringhe.js (M5.4.7)
    ------------------------------------------------------------
    Strategia: IT completo; EN e ES completi per le schermate
    dell'app e dei giochi. Fallback: chiave mancante nella lingua
@@ -9,6 +9,9 @@
    Vietato scrivere testo visibile nei file giochi.js/motore.js:
    tutto passa da S("chiave") con {variabili} per i valori dinamici.
    ------------------------------------------------------------
+   M5.4.7:
+   - SEQUENZA v1.3: g_seq_meta aggiornata a 2 MINUTI (IT/EN/ES),
+     di pari passo con TETTO_TEMPO_S = 120 nel gioco.
    M5.4.6:
    - SEQUENZA v1.2 (figure): aggiornati i testi dell'intro per
      includere le figure geometriche (g_seq_intro_tit2,
@@ -117,12 +120,12 @@ const STRINGHE = {
     g_st_sim_v: "vittoria col Guardiano, {v} vite residue",
     g_st_sim_m: "fermata all'ondata {n}",
 
-    /* --- Sequenza di numeri e figure (v1.2) --- */
+    /* --- Sequenza di numeri e figure (v1.3) --- */
     g_seq_intro_tit2: "DI NUMERI E FIGURE",
     g_seq_intro1: "Guarda la serie.",
     g_seq_intro2: "Trova la regola che la lega.",
     g_seq_intro3: "Scegli cosa viene dopo.",
-    g_seq_meta: "6 serie · 3 vite · 4 minuti",
+    g_seq_meta: "6 serie · 3 vite · 2 minuti",
     g_seq_giorno: "stesso schema per tutti, oggi",
     g_seq_tocca: "tocca per iniziare",
     g_seq_domanda: "cosa completa la serie?",
@@ -297,12 +300,12 @@ const STRINGHE = {
     g_st_sim_v: "victory over the Guardian, {v} lives left",
     g_st_sim_m: "stopped at wave {n}",
 
-    /* --- Number and shape sequence (v1.2) --- */
+    /* --- Number and shape sequence (v1.3) --- */
     g_seq_intro_tit2: "OF NUMBERS AND SHAPES",
     g_seq_intro1: "Look at the series.",
     g_seq_intro2: "Find the rule that links it.",
     g_seq_intro3: "Pick what comes next.",
-    g_seq_meta: "6 series · 3 lives · 4 minutes",
+    g_seq_meta: "6 series · 3 lives · 2 minutes",
     g_seq_giorno: "same set for everyone, today",
     g_seq_tocca: "tap to start",
     g_seq_domanda: "what completes the series?",
@@ -477,12 +480,12 @@ const STRINGHE = {
     g_st_sim_v: "victoria sobre el Guardián, {v} vidas restantes",
     g_st_sim_m: "detenido en la oleada {n}",
 
-    /* --- Secuencia de números y figuras (v1.2) --- */
+    /* --- Secuencia de números y figuras (v1.3) --- */
     g_seq_intro_tit2: "DE NÚMEROS Y FIGURAS",
     g_seq_intro1: "Mira la serie.",
     g_seq_intro2: "Encuentra la regla que la une.",
     g_seq_intro3: "Elige lo que viene después.",
-    g_seq_meta: "6 series · 3 vidas · 4 minutos",
+    g_seq_meta: "6 series · 3 vidas · 2 minutos",
     g_seq_giorno: "mismo esquema para todos, hoy",
     g_seq_tocca: "toca para empezar",
     g_seq_domanda: "¿qué completa la serie?",
