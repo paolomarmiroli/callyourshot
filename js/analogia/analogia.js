@@ -1,8 +1,14 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/analogia/analogia.js
-   v1.3 — ANALOGIA DI PAROLE (canvas 2D, deterministica dal seed del giorno)
+   v1.4 — ANALOGIA DI PAROLE (canvas 2D, deterministica dal seed del giorno)
    ----------------------------------------------------------------------------
+   NOVITA' v1.4 — INTRO INGRANDITA:
+   - _disegnaIntro() riscritta con le stesse proporzioni della nuova intro
+     di Sequenza v1.3: titolo 52 px, sottotitolo 22, corpo regole 22,
+     meta 17, "tocca per iniziare" 21, pannello 250 px di altezza.
+   Nessuna modifica a logica, banca, generatore, punteggi, contratto.
+
    NOVITA' v1.3 — PARAMETRIZZAZIONE DEI TESTI (IT / EN / ES):
    - Nessun testo visibile hardcoded: ogni frase passa da S("chiave")
      (js/stringhe.js) con i segnaposto {n} {c} {t} {i} {p} {r} {k}
@@ -300,7 +306,8 @@ var BANCA = [
     ["CAPPELLO", "PAGLIA"], ["SACCO", "IUTA"], ["CAMINO", "PIETRA"], ["SCALA", "MARMO"], ["CANDELA", "CERA"],
     ["MATITA", "GRAFITE"], ["SAPONE", "GRASSO"]
   ]},
-  { rel: "categoria", liv: 1, coppie: [
+
+{ rel: "categoria", liv: 1, coppie: [
     ["MELA", "FRUTTO"], ["CANE", "ANIMALE"], ["MARGHERITA", "FIORE"], ["MARTELLO", "ATTREZZO"], ["ROSSO", "COLORE"],
     ["VIOLINO", "STRUMENTO"], ["CALCIO", "SPORT"], ["QUERCIA", "ALBERO"], ["CAMICIA", "INDUMENTO"], ["TRENO", "VEICOLO"],
     ["PERA", "FRUTTO"], ["BANANA", "FRUTTO"], ["CAROTA", "VERDURA"], ["SPINACIO", "VERDURA"], ["GATTO", "ANIMALE"],
@@ -665,7 +672,7 @@ var BANCA = [
       return Math.min(300, ctx.measureText(testo).width + 34);
     }
 
-    /* tessera-parola: stato "normale" | "accesa" | "spenta" | "slot" | "giusta" | "sbagliata" */
+/* tessera-parola: stato "normale" | "accesa" | "spenta" | "slot" | "giusta" | "sbagliata" */
     function _parola(cx, cy, testo, stato, fsBase) {
       var fs = fsBase || 22;
       var w = Math.max(84, _larghezzaParola(testo, fs));
@@ -910,42 +917,46 @@ var BANCA = [
 
     /* --------------------------- intro / fine ---------------------------- */
     function _disegnaIntro() {
-      ctx.fillStyle = "rgba(30,34,51,0.94)";
+      ctx.fillStyle = "rgba(30,34,51,0.96)";
       ctx.fillRect(0, 0, W, H);
 
       ctx.textAlign = "center";
+
       ctx.fillStyle = "#F2F4F8";
-      ctx.font = "bold 40px " + font;
-      ctx.fillText(_S("g_ana_nome"), W / 2, 250);
+      ctx.font = "bold 52px " + font;
+      ctx.fillText(_S("g_ana_nome"), W / 2, 208);
 
       ctx.fillStyle = "#FFB45C";
-      ctx.font = "bold 16px " + font;
-      ctx.fillText(_S("g_ana_intro_tit2"), W / 2, 282);
+      ctx.font = "bold 22px " + font;
+      ctx.fillText(_S("g_ana_intro_tit2"), W / 2, 250);
 
-      var px = 46, py = 330, pw = W - 92, ph = 200;
+      /* pannello */
+      var px = 34, py = 292, pw = W - 68, ph = 250;
       ctx.fillStyle = "rgba(0,0,0,0.35)";
-      _rr(px + 1, py + 4, pw, ph, 16); ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,0.05)";
-      _rr(px, py, pw, ph, 16); ctx.fill();
+      _rr(px + 1, py + 5, pw, ph, 18); ctx.fill();
+      ctx.fillStyle = "#262B40";
+      _rr(px, py, pw, ph, 18); ctx.fill();
       ctx.strokeStyle = "rgba(255,180,92,0.35)";
       ctx.lineWidth = 1.5;
-      _rr(px + 0.5, py + 0.5, pw - 1, ph - 1, 16); ctx.stroke();
+      _rr(px + 0.5, py + 0.5, pw - 1, ph - 1, 18); ctx.stroke();
 
       ctx.fillStyle = "#F2F4F8";
-      ctx.font = "15px " + font;
-      ctx.fillText(_S("g_ana_intro1"), W / 2, py + 46);
-      ctx.fillText(_S("g_ana_intro2"), W / 2, py + 74);
-      ctx.fillText(_S("g_ana_intro3"), W / 2, py + 102);
-      ctx.fillStyle = "rgba(242,244,248,0.6)";
-      ctx.font = "13px " + font;
-      ctx.fillText(_S("g_ana_meta"), W / 2, py + 148);
-      ctx.fillStyle = "#FFB45C";
-      ctx.font = "bold 13px " + font;
-      ctx.fillText(_S("g_ana_giorno"), W / 2, py + 172);
+      ctx.font = "22px " + font;
+      ctx.fillText(_S("g_ana_intro1"), W / 2, py + 72);
+      ctx.fillText(_S("g_ana_intro2"), W / 2, py + 112);
+      ctx.fillText(_S("g_ana_intro3"), W / 2, py + 152);
 
-      ctx.fillStyle = "rgba(242,244,248,0.5)";
-      ctx.font = "15px " + font;
-      ctx.fillText(_S("g_ana_tocca"), W / 2, 590);
+      ctx.fillStyle = "rgba(242,244,248,0.72)";
+      ctx.font = "17px " + font;
+      ctx.fillText(_S("g_ana_meta"), W / 2, py + 204);
+
+      ctx.fillStyle = "#FFB45C";
+      ctx.font = "bold 17px " + font;
+      ctx.fillText(_S("g_ana_giorno"), W / 2, py + 234);
+
+      ctx.fillStyle = "rgba(242,244,248,0.62)";
+      ctx.font = "bold 21px " + font;
+      ctx.fillText(_S("g_ana_tocca"), W / 2, 660);
       ctx.textAlign = "left";
     }
 
