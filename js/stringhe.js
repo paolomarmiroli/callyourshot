@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — stringhe.js (M5.4.5)
+   CallYourShot — stringhe.js (M5.4.6)
    ------------------------------------------------------------
    Strategia: IT completo; EN e ES completi per le schermate
    dell'app e dei giochi. Fallback: chiave mancante nella lingua
@@ -9,25 +9,20 @@
    Vietato scrivere testo visibile nei file giochi.js/motore.js:
    tutto passa da S("chiave") con {variabili} per i valori dinamici.
    ------------------------------------------------------------
-   M5.4.5:
-   - Aggiunte le 7 chiavi della REGOLA mostrata da Sequenza dopo la
-     risposta giusta: g_seq_regola + g_seq_reg_fib / _quadrati /
-     _cubi / _diff / _intrecciata / _primi (IT/EN/ES).
-   M5.4.4:
-   - Aggiunte le chiavi di SEQUENZA e ANALOGIA (intro, HUD,
-     domanda, feedback, fine, cause, dettagli di responso):
-     g_seq_* / g_ana_*.
-   - Aggiunte le 20 relazioni della banca di Analogia come
-     chiavi tradotte g_rel_* e l'indicizzatore REL_CHIAVI +
-     funzione SR(rel) per mostrarle nella lingua attiva.
-   - EN e ES popolati.
-   - g_brickbreaker_desc: "non perdere le due vite" ->
-     "non perdere l'unica vita" (Brick Breaker ora ha 1 vita).
-   ------------------------------------------------------------
-   M5.4.1: rimosse le chiavi g_brickbreaker_* DUPLICATE (la seconda
-   copia, quella vecchia dello stub, sovrascriveva la nuova e
-   mostrava ancora "Paddle, rimbalzi e un muro da demolire…");
-   aggiunta la chiave gioco_errore usata dal try/catch del motore.
+   M5.4.6:
+   - SEQUENZA v1.2 (figure): aggiornati i testi dell'intro per
+     includere le figure geometriche (g_seq_intro_tit2,
+     g_seq_intro1/2/3, g_seq_meta, g_seq_domanda) e aggiunte le
+     8 chiavi della regola delle figure: g_seq_reg_rot / _punti /
+     _forma / _quad / _slot / _lati / _fraz / _prog (IT/EN/ES).
+   - ALLENAMENTO (seed libero, max 3 al giorno): aggiunte le
+     chiavi g_all_* (titolo, esito, punti, pulsanti, esaurito).
+   - g_seq_desc aggiornata ("numeri o figure").
+   M5.4.5: 7 chiavi della regola numerica di Sequenza.
+   M5.4.4: chiavi di Sequenza e Analogia, 20 relazioni g_rel_*,
+           REL_CHIAVI + SR(), EN e ES popolati.
+   M5.4.1: rimosse le chiavi g_brickbreaker_* duplicate;
+           aggiunta giochi_errore/gioco_errore.
    ============================================================ */
 
 const STRINGHE = {
@@ -78,8 +73,19 @@ const STRINGHE = {
     btn_allenamento: "Allenamento",
     titolo_allenamento: "Allenamento · {g} (non conta)",
 
+    /* --- Allenamento (seed libero, max 3 al giorno) --- */
+    g_all_titolo: "Allenamento · {g} · {n} rimasti",
+    g_all_riuscito: "Allenamento riuscito!",
+    g_all_mancato: "Allenamento non riuscito",
+    g_all_nonconta: "non conta per la sfida di oggi",
+    g_all_punti: "punti allenamento: {p}",
+    g_all_ancora: "Ancora un allenamento",
+    g_all_chiudi: "Chiudi",
+    g_all_finiti: "Hai fatto i 3 allenamenti di oggi: domani si ricomincia.",
+    g_all_esaurito: "oggi hai finito",
+
     g_seq_nome: "La Sequenza",
-    g_seq_desc: "Trova il numero che completa la sequenza. Primo colpo: 100 punti, secondo 70, terzo 50.",
+    g_seq_desc: "Trova la regola che lega la serie — numeri o figure — e scegli cosa viene dopo. Primo colpo: 100 punti, secondo 70, terzo 50.",
     g_seq_teaser: "Domani cambia gioco: ti attende qualcosa che cresce a passi regolari…",
     g_ana_nome: "L'Analogia",
     g_ana_desc: "Completa la coppia: A sta a B come C sta a…? Primo colpo 100 punti, poi 70, poi 50.",
@@ -111,15 +117,15 @@ const STRINGHE = {
     g_st_sim_v: "vittoria col Guardiano, {v} vite residue",
     g_st_sim_m: "fermata all'ondata {n}",
 
-    /* --- Sequenza di numeri (v1.1) --- */
-    g_seq_intro_tit2: "DI NUMERI",
-    g_seq_intro1: "Guarda la serie di numeri.",
-    g_seq_intro2: "Trova la regola che li lega.",
-    g_seq_intro3: "Scegli il numero che viene dopo.",
-    g_seq_meta: "6 sequenze · 3 vite · 4 minuti",
+    /* --- Sequenza di numeri e figure (v1.2) --- */
+    g_seq_intro_tit2: "DI NUMERI E FIGURE",
+    g_seq_intro1: "Guarda la serie.",
+    g_seq_intro2: "Trova la regola che la lega.",
+    g_seq_intro3: "Scegli cosa viene dopo.",
+    g_seq_meta: "6 serie · 3 vite · 4 minuti",
     g_seq_giorno: "stesso schema per tutti, oggi",
     g_seq_tocca: "tocca per iniziare",
-    g_seq_domanda: "quale numero completa la serie?",
+    g_seq_domanda: "cosa completa la serie?",
     g_seq_riprova: "no: riprova",
     g_seq_vite_rimaste: "vite rimaste: {n}",
     g_seq_ok_tit: "SEQUENZE COMPLETE",
@@ -134,7 +140,7 @@ const STRINGHE = {
     g_seq_hud: "sequenza",
     g_seq_hud_tempo: "tempo",
 
-    /* --- Sequenza: regola mostrata alla soluzione (M5.4.5) --- */
+    /* --- Sequenza: regola numerica (M5.4.5) --- */
     g_seq_regola: "regola: {r}",
     g_seq_reg_fib: "somma degli ultimi due",
     g_seq_reg_quadrati: "quadrati",
@@ -142,6 +148,16 @@ const STRINGHE = {
     g_seq_reg_diff: "differenza +1 a ogni passo",
     g_seq_reg_intrecciata: "due serie alternate (+{p} e +{q})",
     g_seq_reg_primi: "numeri primi",
+
+    /* --- Sequenza: regola delle figure (M5.4.6) --- */
+    g_seq_reg_rot: "gira di {d}° a ogni passo",
+    g_seq_reg_punti: "aggiunge {d} per volta",
+    g_seq_reg_forma: "le forme si ripetono in ciclo",
+    g_seq_reg_quad: "il quadrato cresce di {d}",
+    g_seq_reg_slot: "avanza di uno slot in senso orario",
+    g_seq_reg_lati: "un lato in più a ogni passo",
+    g_seq_reg_fraz: "una fetta in più a ogni passo",
+    g_seq_reg_prog: "cresce di {d} in più a ogni passo",
 
     /* --- Analogia di parole (v1.0) --- */
     g_ana_intro_tit2: "DI PAROLE",
@@ -237,8 +253,19 @@ const STRINGHE = {
     btn_allenamento: "Practice",
     titolo_allenamento: "Practice · {g} (doesn't count)",
 
+    /* --- Practice (free seed, max 3 a day) --- */
+    g_all_titolo: "Practice · {g} · {n} left",
+    g_all_riuscito: "Practice complete!",
+    g_all_mancato: "Practice failed",
+    g_all_nonconta: "doesn't count for today's challenge",
+    g_all_punti: "practice points: {p}",
+    g_all_ancora: "One more practice",
+    g_all_chiudi: "Close",
+    g_all_finiti: "You've used your 3 practice runs for today: back tomorrow.",
+    g_all_esaurito: "done for today",
+
     g_seq_nome: "The Sequence",
-    g_seq_desc: "Find the number that completes the series. First shot: 100 points, second 70, third 50.",
+    g_seq_desc: "Find the rule that links the series — numbers or shapes — and pick what comes next. First shot: 100 points, second 70, third 50.",
     g_seq_teaser: "Tomorrow the game changes: something that grows in regular steps awaits you…",
     g_ana_nome: "The Analogy",
     g_ana_desc: "Complete the pair: A is to B as C is to…? First shot 100 points, then 70, then 50.",
@@ -270,15 +297,15 @@ const STRINGHE = {
     g_st_sim_v: "victory over the Guardian, {v} lives left",
     g_st_sim_m: "stopped at wave {n}",
 
-    /* --- Number sequence (v1.1) --- */
-    g_seq_intro_tit2: "OF NUMBERS",
-    g_seq_intro1: "Look at the series of numbers.",
-    g_seq_intro2: "Find the rule that links them.",
-    g_seq_intro3: "Pick the number that comes next.",
-    g_seq_meta: "6 sequences · 3 lives · 4 minutes",
+    /* --- Number and shape sequence (v1.2) --- */
+    g_seq_intro_tit2: "OF NUMBERS AND SHAPES",
+    g_seq_intro1: "Look at the series.",
+    g_seq_intro2: "Find the rule that links it.",
+    g_seq_intro3: "Pick what comes next.",
+    g_seq_meta: "6 series · 3 lives · 4 minutes",
     g_seq_giorno: "same set for everyone, today",
     g_seq_tocca: "tap to start",
-    g_seq_domanda: "which number completes the series?",
+    g_seq_domanda: "what completes the series?",
     g_seq_riprova: "no: try again",
     g_seq_vite_rimaste: "lives left: {n}",
     g_seq_ok_tit: "SEQUENCES COMPLETE",
@@ -293,7 +320,7 @@ const STRINGHE = {
     g_seq_hud: "sequence",
     g_seq_hud_tempo: "time",
 
-    /* --- Sequence: rule shown on solving (M5.4.5) --- */
+    /* --- Sequence: number rule (M5.4.5) --- */
     g_seq_regola: "rule: {r}",
     g_seq_reg_fib: "sum of the last two",
     g_seq_reg_quadrati: "squares",
@@ -301,6 +328,16 @@ const STRINGHE = {
     g_seq_reg_diff: "difference +1 at each step",
     g_seq_reg_intrecciata: "two interleaved series (+{p} and +{q})",
     g_seq_reg_primi: "prime numbers",
+
+    /* --- Sequence: shape rule (M5.4.6) --- */
+    g_seq_reg_rot: "turns {d}° each step",
+    g_seq_reg_punti: "adds {d} each time",
+    g_seq_reg_forma: "the shapes repeat in a cycle",
+    g_seq_reg_quad: "the square grows by {d}",
+    g_seq_reg_slot: "one slot forward clockwise",
+    g_seq_reg_lati: "one more side each step",
+    g_seq_reg_fraz: "one more slice each step",
+    g_seq_reg_prog: "grows by {d} more each step",
 
     /* --- Word analogy (v1.0) --- */
     g_ana_intro_tit2: "OF WORDS",
@@ -396,8 +433,19 @@ const STRINGHE = {
     btn_allenamento: "Entrenamiento",
     titolo_allenamento: "Entrenamiento · {g} (no cuenta)",
 
+    /* --- Entrenamiento (semilla libre, máx. 3 al día) --- */
+    g_all_titolo: "Entrenamiento · {g} · {n} restantes",
+    g_all_riuscito: "¡Entrenamiento superado!",
+    g_all_mancato: "Entrenamiento fallido",
+    g_all_nonconta: "no cuenta para el reto de hoy",
+    g_all_punti: "puntos de entrenamiento: {p}",
+    g_all_ancora: "Otro entrenamiento",
+    g_all_chiudi: "Cerrar",
+    g_all_finiti: "Has hecho los 3 entrenamientos de hoy: mañana se reanuda.",
+    g_all_esaurito: "hoy ya está",
+
     g_seq_nome: "La Secuencia",
-    g_seq_desc: "Encuentra el número que completa la secuencia. Primer tiro: 100 puntos, segundo 70, tercero 50.",
+    g_seq_desc: "Encuentra la regla que une la serie — números o figuras — y elige lo que viene después. Primer tiro: 100 puntos, segundo 70, tercero 50.",
     g_seq_teaser: "Mañana cambia el juego: te espera algo que crece a pasos regulares…",
     g_ana_nome: "La Analogía",
     g_ana_desc: "Completa el par: A es a B como C es a…? Primer tiro 100 puntos, luego 70, luego 50.",
@@ -429,15 +477,15 @@ const STRINGHE = {
     g_st_sim_v: "victoria sobre el Guardián, {v} vidas restantes",
     g_st_sim_m: "detenido en la oleada {n}",
 
-    /* --- Secuencia de números (v1.1) --- */
-    g_seq_intro_tit2: "DE NÚMEROS",
-    g_seq_intro1: "Mira la serie de números.",
-    g_seq_intro2: "Encuentra la regla que los une.",
-    g_seq_intro3: "Elige el número que viene después.",
-    g_seq_meta: "6 secuencias · 3 vidas · 4 minutos",
+    /* --- Secuencia de números y figuras (v1.2) --- */
+    g_seq_intro_tit2: "DE NÚMEROS Y FIGURAS",
+    g_seq_intro1: "Mira la serie.",
+    g_seq_intro2: "Encuentra la regla que la une.",
+    g_seq_intro3: "Elige lo que viene después.",
+    g_seq_meta: "6 series · 3 vidas · 4 minutos",
     g_seq_giorno: "mismo esquema para todos, hoy",
     g_seq_tocca: "toca para empezar",
-    g_seq_domanda: "¿qué número completa la serie?",
+    g_seq_domanda: "¿qué completa la serie?",
     g_seq_riprova: "no: inténtalo de nuevo",
     g_seq_vite_rimaste: "vidas restantes: {n}",
     g_seq_ok_tit: "SECUENCIAS COMPLETAS",
@@ -452,7 +500,7 @@ const STRINGHE = {
     g_seq_hud: "secuencia",
     g_seq_hud_tempo: "tiempo",
 
-    /* --- Secuencia: regla mostrada al resolver (M5.4.5) --- */
+    /* --- Secuencia: regla numérica (M5.4.5) --- */
     g_seq_regola: "regla: {r}",
     g_seq_reg_fib: "suma de los dos últimos",
     g_seq_reg_quadrati: "cuadrados",
@@ -460,6 +508,16 @@ const STRINGHE = {
     g_seq_reg_diff: "diferencia +1 en cada paso",
     g_seq_reg_intrecciata: "dos series intercaladas (+{p} y +{q})",
     g_seq_reg_primi: "números primos",
+
+    /* --- Secuencia: regla de las figuras (M5.4.6) --- */
+    g_seq_reg_rot: "gira {d}° en cada paso",
+    g_seq_reg_punti: "añade {d} por vez",
+    g_seq_reg_forma: "las formas se repiten en ciclo",
+    g_seq_reg_quad: "el cuadrado crece de {d}",
+    g_seq_reg_slot: "avanza un hueco en sentido horario",
+    g_seq_reg_lati: "un lado más en cada paso",
+    g_seq_reg_fraz: "una porción más en cada paso",
+    g_seq_reg_prog: "crece {d} más en cada paso",
 
     /* --- Analogía de palabras (v1.0) --- */
     g_ana_intro_tit2: "DE PALABRAS",
