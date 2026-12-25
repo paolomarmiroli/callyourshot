@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — M5.2 · Motore
+   CallYourShot — M5.3 · Motore
    ------------------------------------------------------------
    Responsabilità: seed del giorno, rotazione settimanale, profezie,
    responso, streak, share, Veggente della settimana, i18n, DEBUG.
@@ -9,28 +9,28 @@
    DEBUG: pannello a 3 tap sul titolo; override di data/gioco salvato
    in localStorage e attivo finché non si preme "Disattiva tutto".
    ------------------------------------------------------------
+   M5.3 — ALLENAMENTO CON SEED LIBERO (js/allenamento.js).
+   Il vecchio allenamento rimontava lo STESSO seed del giorno (utile
+   per allenarsi sul campo della sfida, inutile per chi voleva una
+   partita diversa). Ora il pulsante "Allenamento" delega a
+   CYS_ALLENAMENTO.apri(voce): seed libero (orologio + contatore),
+   massimo 3 al giorno, punteggio che NON tocca streak, profezie,
+   veggente né classifica. Il pulsante mostra quante run restano.
+   Se js/allenamento.js non è caricato si ricade sul comportamento
+   M5.2 (stesso seed, nessun effetto sullo stato).
+   ------------------------------------------------------------
+   M5.2: IL SIGILLO E' UN IMPEGNO.
+   - ST.sigillato: alla prima firma delle profezie lo stato si congela.
+   - Una sola run ufficiale al giorno: al primo fine() ST.finito
+     blocca le successive.
+   - Allenamento visibile solo a giornata chiusa.
+   ------------------------------------------------------------
    M5.1: la rosa del registro è di 7 giochi veri (nessuno stub):
    la rotazione settimanale ora copre 7 settimane. Tre piccole
    protezioni in più: contenitore del gioco pulito prima del monta,
    monta() dentro try/catch (un errore di un gioco non lascia la
    schermata muta), e giocoSettimana() robusto di fronte a un
    indice DEBUG fuori intervallo.
-   ------------------------------------------------------------
-   M5.2: IL SIGILLO E' UN IMPEGNO.
-   - ST.sigillato: alla prima firma delle profezie lo stato si
-     congela. Le profezie si possono scegliere una volta sola e,
-     se la pagina viene ricaricata a metà partita, si rientra
-     direttamente nel gioco: niente ritorno alla schermata dei
-     pronostici, niente "rigiocata per imparare il campo".
-   - Una sola run ufficiale al giorno: al primo fine() si calcola
-     tutto e ST.finito blocca le successive (fineRun esce subito).
-   - ALLENAMENTO: dopo la run ufficiale compare sulla home un
-     pulsante "Allenamento" che rimonta lo stesso gioco con lo
-     stesso seed ma con un fine() fittizio: si gioca liberi, non
-     tocca punteggio, profezie, streak né veggente.
-     Prima del sigillo NON c'è: servirebbe solo a spiare il campo
-     prima di scommettere.
-   Chiavi i18n nuove: btn_allenamento, titolo_allenamento.
    ============================================================ */
 
 function _rngM(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};}
@@ -115,7 +115,14 @@ function disegnaHome(){
   _assicuraBottoneAllenamento();          /* M5.2: compare solo a giornata chiusa */
 }
 
-/* M5.2 — il pulsante di allenamento esiste solo dopo la run ufficiale */
+/* M5.3 — il pulsante di allenamento esiste solo dopo la run ufficiale e
+   dice quante run restano (max 3 al giorno, contatore in allenamento.js) */
+function _allenamentiDisponibili(){
+  if(window.CYS_ALLENAMENTO && typeof CYS_ALLENAMENTO.disponibili==="function"){
+    try{ return CYS_ALLENAMENTO.disponibili(); }catch(e){}
+  }
+  return Infinity;                         /* senza modulo: comportamento M5.2 */
+}
 function _assicuraBottoneAllenamento(){
   let b=document.getElementById("btn-allenamento");
   if(!b){
@@ -127,7 +134,16 @@ function _assicuraBottoneAllenamento(){
     b.onclick=avviaAllenamento;
     rif.parentNode.insertBefore(b, rif.nextSibling);
   }
-  b.textContent=S("btn_allenamento");
+  const n=_allenamentiDisponibili();
+  b.textContent = n===Infinity ? S("btn_allenamento") : S("g_all_titolo",{g:"", n:n}).replace(" ·  · "," · ") ;
+  /* testo compatto: "Allenamento (2)" / "Allenamento — oggi hai finito" */
+  if(n!==Infinity){
+    b.textContent = n>0 ? S("btn_allenamento")+" ("+n+")" : S("btn_allenamento")+" — "+S("g_all_esaurito");
+    b.disabled = n<=0;
+  }else{
+    b.textContent=S("btn_allenamento");
+    b.disabled=false;
+  }
   b.style.display=ST.finito?"":"none";
   return b;
 }
@@ -173,11 +189,25 @@ function disegnaGioco(){
   _montaGioco(fineRun);
 }
 
-/* M5.2 — ALLENAMENTO: stessa partita, nessun effetto sullo stato */
+/* M5.3 — ALLENAMENTO: seed libero, max 3 al giorno, nessun effetto sullo stato.
+   Il modulo js/allenamento.js apre un overlay a tutto schermo con il gioco,
+   gestisce il contatore giornaliero e il fine() fittizio. Se il modulo non
+   è caricato, si ricade sul vecchio allenamento (stesso seed del giorno). */
 function avviaAllenamento(){
   if(!ST.finito) return;                    /* solo dopo la run ufficiale */
+  const g=giocoSettimana();
+  if(window.CYS_ALLENAMENTO && typeof CYS_ALLENAMENTO.apri==="function"){
+    CYS_ALLENAMENTO.apri(g);
+    /* al ritorno sulla home si aggiorna il contatore mostrato sul pulsante */
+    const refresh=function(){ _assicuraBottoneAllenamento(); };
+    if(document.addEventListener){
+      document.addEventListener("visibilitychange", refresh, {once:true});
+    }
+    return;
+  }
+  /* fallback M5.2: stessa partita (stesso seed), nessun effetto sullo stato */
   schermo("s-gioco");
-  document.getElementById("titolo-gioco-run").textContent=S("titolo_allenamento",{g:giocoSettimana().nome});
+  document.getElementById("titolo-gioco-run").textContent=S("titolo_allenamento",{g:g.nome});
   _montaGioco(fineAllenamento);
 }
 function fineAllenamento(){
