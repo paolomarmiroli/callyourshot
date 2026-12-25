@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — M5.3 · Motore
+   CallYourShot — M5.3.1 · Motore
    ------------------------------------------------------------
    Responsabilità: seed del giorno, rotazione settimanale, profezie,
    responso, streak, share, Veggente della settimana, i18n, DEBUG.
@@ -8,6 +8,15 @@
    Amici SIMULATI (deterministici sul seed del giorno) fino a M3.
    DEBUG: pannello a 3 tap sul titolo; override di data/gioco salvato
    in localStorage e attivo finché non si preme "Disattiva tutto".
+   ------------------------------------------------------------
+   M5.3.1: PULIZIA DEL PULSANTE ALLENAMENTO.
+   - tolta una riga ridondante che assegnava il testo del pulsante
+     e veniva subito sovrascritta;
+   - al posto del listener su visibilitychange (che non scattava
+     chiudendo l'overlay) si passa una callback di chiusura a
+     CYS_ALLENAMENTO.apri(g, onFine): se il modulo la ignora non
+     succede nulla, il pulsante si riallinea al prossimo disegno
+     della home.
    ------------------------------------------------------------
    M5.3 — ALLENAMENTO CON SEED LIBERO (js/allenamento.js).
    Il vecchio allenamento rimontava lo STESSO seed del giorno (utile
@@ -135,14 +144,16 @@ function _assicuraBottoneAllenamento(){
     rif.parentNode.insertBefore(b, rif.nextSibling);
   }
   const n=_allenamentiDisponibili();
-  b.textContent = n===Infinity ? S("btn_allenamento") : S("g_all_titolo",{g:"", n:n}).replace(" ·  · "," · ") ;
-  /* testo compatto: "Allenamento (2)" / "Allenamento — oggi hai finito" */
-  if(n!==Infinity){
-    b.textContent = n>0 ? S("btn_allenamento")+" ("+n+")" : S("btn_allenamento")+" — "+S("g_all_esaurito");
-    b.disabled = n<=0;
-  }else{
+  if(n===Infinity){
+    /* senza js/allenamento.js: pulsante semplice, come in M5.2 */
     b.textContent=S("btn_allenamento");
     b.disabled=false;
+  }else if(n>0){
+    b.textContent=S("btn_allenamento")+" ("+n+")";
+    b.disabled=false;
+  }else{
+    b.textContent=S("btn_allenamento")+" — "+S("g_all_esaurito");
+    b.disabled=true;
   }
   b.style.display=ST.finito?"":"none";
   return b;
@@ -197,11 +208,13 @@ function avviaAllenamento(){
   if(!ST.finito) return;                    /* solo dopo la run ufficiale */
   const g=giocoSettimana();
   if(window.CYS_ALLENAMENTO && typeof CYS_ALLENAMENTO.apri==="function"){
-    CYS_ALLENAMENTO.apri(g);
-    /* al ritorno sulla home si aggiorna il contatore mostrato sul pulsante */
-    const refresh=function(){ _assicuraBottoneAllenamento(); };
-    if(document.addEventListener){
-      document.addEventListener("visibilitychange", refresh, {once:true});
+    /* la callback di chiusura (opzionale) riallinea il contatore mostrato
+       sul pulsante; se il modulo non la chiama, lo farà il prossimo disegno
+       della home */
+    try{
+      CYS_ALLENAMENTO.apri(g, function(){ _assicuraBottoneAllenamento(); });
+    }catch(e){
+      console.warn("[motore] allenamento non avviato:", e);
     }
     return;
   }
