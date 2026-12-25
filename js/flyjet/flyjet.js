@@ -75,7 +75,7 @@
     PX_PER_M: 12,                 /* 12 px = 1 m */
     DISTANZA_TRAGUARDO_M: 1500,
     VEL_BASE: 165, VEL_MAX: 250,  /* scorrimento dolce */
-    VITE_INIZIALI: 3,             /* 3 VITE (richiesta post-collaudo) */
+    VITE_INIZIALI: 2,             /* 3 VITE (richiesta post-collaudo) */
     TETTO_TEMPO_S: 300,
     INVULNERABILE_S: 2.0,         /* dopo un colpo */
     RAGGIO_COLLISIONE: 9,         /* hitbox piu' piccola del pallone: perdona */
