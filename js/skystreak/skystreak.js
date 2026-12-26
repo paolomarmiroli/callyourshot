@@ -1,9 +1,27 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/skystreak/skystreak.js
-   v2.0 — CANVAS 2D (Phaser eliminato) + riequilibrio post-collaudo 1
+   v2.1 — CANVAS 2D (Phaser eliminato) + riequilibrio post-collaudo 1
    ----------------------------------------------------------------------------
-   Cosa cambia rispetto alla v1.5 (Phaser):
+   NOVITA' v2.1 (leggibilita' e stabilita', nessun cambio di equilibrio):
+   - HUD allineata alla fascia CYS_HUD M5.5 (30 px): "TATTICA" scende a y 54,
+     barra del Guardiano a y 86 (altezza 14), nome a y 118. Con la fascia
+     vecchia da 22 il testo della tattica finiva sopra il bordo.
+   - BRIEF TATTICO piu' leggibile: sottotitolo 18 px, nome tattica 23 px,
+     riga1 16 px bianca, riga2 15 px chiara (#d6d6e6), riga3 14 px (#b8bcd0),
+     "Sfidante del giorno" 16 px, invito 18 px. Prima 13-14 px su grigio scuro.
+   - SCHERMATA FINALE: titolo 40, punti 26, esito 20, tattica 18, record 18,
+     "tocca per riprovare" 18.
+   - Guardiano: compare solo a campo libero (S.nemici.length === 0), come
+     diceva il commento e come serve perche' l'entrata non si sovrapponga
+     all'ultima ondata.
+   - BANNER delle formazioni a 18 px.
+   - console.info("[skystreak] v2.1") all'avvio, per sapere in un secondo
+     quale versione sta girando.
+   - Confermato il fix ondaCd = CONFIG.frequenzaOnda / 1000 in inizializza()
+     e selezionaDottrina().
+
+   Cosa c'era nella v2.0 (invariato):
    1) NIENTE PHASER: il gioco e' un canvas 2D con requestAnimationFrame.
       phaser.min.js non serve piu' e puo' essere rimosso dal progetto.
       Stessa logica: seed del giorno, piano delle ondate, formazioni,
@@ -28,13 +46,15 @@
    4) GRAFICA: fondale pre-renderizzato, nebulosa additiva viola->ciano,
       stelle su 3 piani, scia, fiamme additive, onde d'urto, lampi;
       rispetta EFFETTI_RIDOTTI / prefers-reduced-motion.
-   5) HUD: usa CYS_HUD se presente (fascia 22 px), altrimenti HUD propria.
+   5) HUD: usa CYS_HUD se presente, altrimenti HUD propria.
       Effetti: usa CYS_FX se presente (flash/ripple/pop), altrimenti
       effetti interni. Audio: solo CYS_AUDIO (nessun AudioContext qui).
    ========================================================================== */
 
 (function () {
   "use strict";
+
+  console.info("[skystreak] v2.1");
 
   var CONFIG = {
     width: 480,
@@ -119,6 +139,7 @@
            Math.round(lerp(ab, bb, t)) + ")";
   }
   function ora() { return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now(); }
+  void ora;
 
   /* -------------------- AUDIO (solo modulo unico) -------------------- */
   function a(nome) {
@@ -172,6 +193,10 @@
     var canvas = creaCanvas(contenitore);
     var ctx = canvas.getContext("2d");
     var fontHUD = (window.CYS_HUD && window.CYS_HUD.FONT) ? window.CYS_HUD.FONT : "'Segoe UI', sans-serif";
+
+    /* v2.1: con CYS_HUD M5.5 la fascia e' 30 px; la nostra HUD interna
+       (fallback) usa la stessa altezza, cosi' i testi sotto non si spostano */
+    var HUD_H = (window.CYS_HUD && window.CYS_HUD.ALTEZZA) ? window.CYS_HUD.ALTEZZA : 30;
 
     var fxRng = mulberry32(((seedRun >>> 0) ^ 0x9E3779B9) >>> 0);
     var rng = mulberry32(seedRun >>> 0);
@@ -382,7 +407,7 @@
       S.lampi.push({ a: alpha, vita: (ms || 180) / 1000, vitaMax: (ms || 180) / 1000 });
     }
     function banner(testo, colore) {
-      S.banner.push({ testo: testo, colore: colore || "#ffffff", vita: 0.9, vitaMax: 0.9, y: 132 });
+      S.banner.push({ testo: testo, colore: colore || "#ffffff", vita: 0.9, vitaMax: 0.9, y: 136 });
     }
     function esplosione(x, y, colore) {
       anello(x, y, colore, 90);
@@ -874,8 +899,8 @@
         }
       }
 
-      // boss in arrivo quando il campo e' libero
-      if (S.ultimaOndaRaggiunta && !S.bossSpawnato && !S.boss) spawnaBoss();
+      // v2.1: boss in arrivo solo a campo libero (dopo l'ultima ondata)
+      if (S.ultimaOndaRaggiunta && !S.bossSpawnato && !S.boss && S.nemici.length === 0) spawnaBoss();
 
       // particelle
       for (var ti = S.particelle.length - 1; ti >= 0; ti--) {
@@ -1110,7 +1135,7 @@
         var b = S.banner[i];
         ctx.globalAlpha = Math.min(1, b.vita / 0.5);
         ctx.fillStyle = b.colore;
-        ctx.font = "bold 16px " + fontHUD;
+        ctx.font = "bold 18px " + fontHUD;
         ctx.textAlign = "center";
         ctx.fillText(b.testo, CONFIG.width / 2, b.y);
       }
@@ -1120,39 +1145,44 @@
 
     function disegnaHUD() {
       if (window.CYS_HUD && typeof window.CYS_HUD.fascia === "function") {
-        var z = CYS_HUD.fascia(ctx, CONFIG.width);
-        CYS_HUD.voce(ctx, z.xo, z.y, "ondata", S.numeroOnda + "/" + CONFIG.ondateTotali);
-        CYS_HUD.centro(ctx, z.xc, z.y, "PUNTI " + S.punti);
-        CYS_HUD.vite(ctx, z.xd, z.y, Math.max(S.vite, 0), CONFIG.viteIniziali, "#ff9f1c");
+        var z = window.CYS_HUD.fascia(ctx, CONFIG.width);
+        window.CYS_HUD.voce(ctx, z.xo, z.y, "ondata", S.numeroOnda + "/" + CONFIG.ondateTotali);
+        if (typeof window.CYS_HUD.centro === "function")
+          window.CYS_HUD.centro(ctx, z.xc, z.y, "PUNTI " + S.punti);
+        window.CYS_HUD.vite(ctx, z.xd, z.y, Math.max(S.vite, 0), CONFIG.viteIniziali, "#ff9f1c");
       } else {
-        ctx.fillStyle = "rgba(10,10,26,0.55)";
-        ctx.fillRect(0, 0, CONFIG.width, 26);
+        var hF = HUD_H;
+        ctx.fillStyle = "rgba(10,10,26,0.66)";
+        ctx.fillRect(0, 0, CONFIG.width, hF);
         ctx.textAlign = "left";
-        ctx.font = "bold 14px " + fontHUD;
+        ctx.font = "bold 15px " + fontHUD;
         ctx.fillStyle = "#ffffff";
-        ctx.fillText("PUNTI " + S.punti, 12, 18);
+        ctx.fillText("PUNTI " + S.punti, 12, hF - 9);
         ctx.textAlign = "center";
-        ctx.fillText("ONDATA " + S.numeroOnda + "/" + CONFIG.ondateTotali, CONFIG.width / 2, 18);
+        ctx.fillText("ONDATA " + S.numeroOnda + "/" + CONFIG.ondateTotali, CONFIG.width / 2, hF - 9);
         ctx.textAlign = "right";
         ctx.fillStyle = "#ff9f1c";
-        ctx.fillText("VITE " + Math.max(S.vite, 0), CONFIG.width - 12, 18);
+        ctx.fillText("VITE " + Math.max(S.vite, 0), CONFIG.width - 12, hF - 9);
         ctx.textAlign = "left";
       }
 
-      ctx.font = "bold 14px " + fontHUD;
+      /* v2.1: riga tattica e barra del Guardiano sotto la fascia (30 px) */
+      ctx.font = "bold 15px " + fontHUD;
       ctx.fillStyle = S.dottrina.colore;
-      ctx.fillText("TATTICA  " + S.dottrina.nome, 14, 46);
+      ctx.textAlign = "left";
+      ctx.fillText("TATTICA  " + S.dottrina.nome, 14, HUD_H + 24);
 
       if (S.boss && S.boss.vivo) {
         var pct = Math.max(S.boss.hp, 0) / S.boss.hpMax;
-        ctx.fillStyle = "rgba(51,51,85,0.85)";
-        ctx.fillRect(40, 74, CONFIG.width - 80, 12);
+        var yb = HUD_H + 56;
+        ctx.fillStyle = "rgba(51,51,85,0.90)";
+        ctx.fillRect(40, yb, CONFIG.width - 80, 14);
         ctx.fillStyle = "#ff4b3e";
-        ctx.fillRect(40, 74, (CONFIG.width - 80) * pct, 12);
+        ctx.fillRect(40, yb, (CONFIG.width - 80) * pct, 14);
         ctx.textAlign = "center";
-        ctx.font = "bold 15px " + fontHUD;
+        ctx.font = "bold 17px " + fontHUD;
         ctx.fillStyle = "#ff4b3e";
-        ctx.fillText("IL GUARDIANO", CONFIG.width / 2, 104);
+        ctx.fillText("IL GUARDIANO", CONFIG.width / 2, yb + 36);
         ctx.textAlign = "left";
       }
     }
@@ -1167,9 +1197,9 @@
       g.font = "bold 34px " + fontHUD;
       g.fillText("BRIEF TATTICO", CONFIG.width / 2, 108);
 
-      g.fillStyle = "#888888";
-      g.font = "16px " + fontHUD;
-      g.fillText("Settore " + palette.nome + " · schemi del giorno", CONFIG.width / 2, 142);
+      g.fillStyle = "#c9c9dd";
+      g.font = "18px " + fontHUD;
+      g.fillText("Settore " + palette.nome + " · schemi del giorno", CONFIG.width / 2, 144);
 
       for (var i = 0; i < S.pannelli.length; i++) {
         var pn = S.pannelli[i];
@@ -1181,29 +1211,30 @@
         g.strokeRect(30.5, y - 57.5, CONFIG.width - 61, 115);
 
         g.fillStyle = d.colore;
-        g.font = "bold 21px " + fontHUD;
+        g.font = "bold 23px " + fontHUD;
         g.fillText(d.nome, CONFIG.width / 2, y - 30);
 
         g.fillStyle = "#ffffff";
-        g.font = "bold 14px " + fontHUD;
-        g.fillText(d.riga1, CONFIG.width / 2, y - 4);
+        g.font = "bold 16px " + fontHUD;
+        g.fillText(d.riga1, CONFIG.width / 2, y - 3);
 
-        g.fillStyle = "#bbbbcc";
-        g.font = "13px " + fontHUD;
-        g.fillText(d.riga2, CONFIG.width / 2, y + 18);
+        g.fillStyle = "#d6d6e6";
+        g.font = "15px " + fontHUD;
+        g.fillText(d.riga2, CONFIG.width / 2, y + 19);
 
-        g.fillStyle = "#8a8fa8";
-        g.fillText(d.riga3, CONFIG.width / 2, y + 38);
+        g.fillStyle = "#b8bcd0";
+        g.font = "14px " + fontHUD;
+        g.fillText(d.riga3, CONFIG.width / 2, y + 41);
       }
 
       g.fillStyle = "#ffd166";
-      g.font = "bold 14px " + fontHUD;
+      g.font = "bold 16px " + fontHUD;
       g.fillText("Sfidante del giorno: " + TATTICHE[tatticaSfidante].nome + " (+10 punti)",
-                 CONFIG.width / 2, 724);
+                 CONFIG.width / 2, 726);
 
-      g.fillStyle = "#888888";
-      g.font = "16px " + fontHUD;
-      g.fillText("tocca una tattica per decollare", CONFIG.width / 2, 768);
+      g.fillStyle = "#d6d6e6";
+      g.font = "18px " + fontHUD;
+      g.fillText("tocca una tattica per decollare", CONFIG.width / 2, 772);
       g.textAlign = "left";
     }
 
@@ -1215,38 +1246,38 @@
 
       var vinta = S.vittoriaMostrata;
       g.fillStyle = vinta ? "#00e5ff" : "#ff4b3e";
-      g.font = "bold 38px " + fontHUD;
+      g.font = "bold 40px " + fontHUD;
       g.fillText(vinta ? "MISSIONE COMPIUTA" : "MISSIONE FALLITA", CONFIG.width / 2, CONFIG.height / 2 - 110);
 
       g.fillStyle = "#ffffff";
-      g.font = "bold 24px " + fontHUD;
-      g.fillText("PUNTI " + S.punti + "  •  ABBATTUTI " + S.uccisioni, CONFIG.width / 2, CONFIG.height / 2 - 60);
+      g.font = "bold 26px " + fontHUD;
+      g.fillText("PUNTI " + S.punti + "  •  ABBATTUTI " + S.uccisioni, CONFIG.width / 2, CONFIG.height / 2 - 58);
 
-      g.fillStyle = "#888888";
-      g.font = "19px " + fontHUD;
+      g.fillStyle = "#d6d6e6";
+      g.font = "20px " + fontHUD;
       var saggio = vinta ? "IL GUARDIANO E' CADUTO"
         : (S.bossSpawnato ? "ABBATTUTO DAL GUARDIANO"
                           : "FERMATO ALL'ONDATA " + S.numeroOnda + "/" + CONFIG.ondateTotali);
-      g.fillText(saggio, CONFIG.width / 2, CONFIG.height / 2 - 24);
+      g.fillText(saggio, CONFIG.width / 2, CONFIG.height / 2 - 20);
 
       g.fillStyle = S.dottrina.colore;
-      g.font = "bold 17px " + fontHUD;
-      g.fillText("TATTICA  " + S.dottrina.nome, CONFIG.width / 2, CONFIG.height / 2 + 12);
+      g.font = "bold 18px " + fontHUD;
+      g.fillText("TATTICA  " + S.dottrina.nome, CONFIG.width / 2, CONFIG.height / 2 + 16);
 
       if (S.nuovaFine) {
         g.fillStyle = "#ffd166";
         g.font = "bold 18px " + fontHUD;
-        g.fillText("NUOVO RECORD PERSONALE!", CONFIG.width / 2, CONFIG.height / 2 + 44);
+        g.fillText("NUOVO RECORD PERSONALE!", CONFIG.width / 2, CONFIG.height / 2 + 48);
       } else {
-        g.fillStyle = "#888888";
-        g.font = "17px " + fontHUD;
-        g.fillText("RECORD: " + S.recordPrecedente, CONFIG.width / 2, CONFIG.height / 2 + 44);
+        g.fillStyle = "#b8bcd0";
+        g.font = "18px " + fontHUD;
+        g.fillText("RECORD: " + S.recordPrecedente, CONFIG.width / 2, CONFIG.height / 2 + 48);
       }
 
       if (standalone) {
-        g.fillStyle = "#888888";
-        g.font = "17px " + fontHUD;
-        g.fillText("tocca per riprovare", CONFIG.width / 2, CONFIG.height / 2 + 86);
+        g.fillStyle = "#d6d6e6";
+        g.font = "18px " + fontHUD;
+        g.fillText("tocca per riprovare", CONFIG.width / 2, CONFIG.height / 2 + 92);
       }
       g.textAlign = "left";
     }
@@ -1301,16 +1332,16 @@
       else if (S.fase === "fine") S.tempoFine += dt * 1000;
       else if (S.fase === "brief") {
         // il tempo scala anche il blink delle stelle
-        var velCielo = 1;
         for (var si = 0; si < S.stelle.length; si++) {
           var st = S.stelle[si];
-          st.y += st.vel * 55 * dt * velCielo;
+          st.y += st.vel * 55 * dt;
           if (st.y > CONFIG.height + 6) { st.y = -6; st.x = fxRng() * CONFIG.width; }
         }
       }
 
       disegna();
       rafId = requestAnimationFrame(frame);
+      void rafId;
     }
 
     inizializza();
