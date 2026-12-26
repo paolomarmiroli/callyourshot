@@ -1,7 +1,12 @@
 "use strict";
 /* ============================================================================
-   CallYourShot — js/hud.js  ·  HUD unico (M5.5 — leggibilità)
+   CallYourShot — js/hud.js  ·  HUD unico (M5.6 — palette Incastri)
    ----------------------------------------------------------------------------
+   M5.6: in CYS_PALETTE la voce "analogia" diventa "blocchi"
+   (accento #FFB45C, complementare #9B85FF, sfondo scuro #1b2038 -> #111424).
+   Nessuna modifica alla resa: fascia 30 px, etichette 11 / valori 15 /
+   tempo 15 bianco pieno, opacità 0,82, pip 4,5, pillola 13.
+
    Stessa API della M5.4: fascia / voce / centro / vite / pillola / tempo / nota.
    Cambia solo la resa, per leggere la fascia a colpo d'occhio anche sul
    telefono (dove il canvas viene rimpicciolito):
@@ -18,8 +23,8 @@
      * Popped Bubbles partiva a TOP_Y 18 -> portare a 32
      * Brick Breaker partiva a 46 -> resta valido
      * Sky Streak (HUD in Phaser/canvas propria): nessuna modifica
-     * Hurdles / Fly Jet / Analogia: verificare che il contenuto non parta
-       prima di 32 px; se parte prima, abbassarlo di 8 px
+     * Hurdles / Fly Jet / Sequenza / Incastri: il contenuto parte da 32 px
+       in giu' (Sequenza e Incastri partono da 60/142)
    Se preferisci non toccare gli altri giochi, basta rimettere ALT a 22:
    la tipografia piu' grande entra comunque (valore 15 px in 22 px di fascia,
    con y = int(h/2)+5 = 16), solo un po' piu' stretta.
@@ -175,11 +180,12 @@
     poppedbubbles:{ accento: '#7FD8FF', complementare: '#FF9AD2', sfondo: ['#0A1626', '#101C2E'] },
     flyjet:       { accento: '#E0442E', complementare: '#7FE7FF', sfondo: ['#CFEBFF', '#EAF6FF', '#FFF3DC'] },
     sequenza:     { accento: '#3B4CCA', complementare: '#37B37A', sfondo: ['#F7F1E3', '#EFE7D6'] },
-    analogia:     { accento: '#F2F4F8', complementare: '#FFB45C', sfondo: ['#1E2233', '#262B40'] }
+    blocchi:      { accento: '#FFB45C', complementare: '#9B85FF', sfondo: ['#1B2038', '#111424'] }
   };
 
   window.CYS_HUD = {
     COLORI: COL,
+    PALETTE: CYS_PALETTE,
     FONT: FONT,
     ALTEZZA: ALT,
     fascia: fascia,
