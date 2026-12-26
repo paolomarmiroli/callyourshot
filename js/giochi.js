@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — giochi.js (M5.4.4)
+   CallYourShot — giochi.js (M5.4.5)
    ------------------------------------------------------------
    CONTRATTO DI GIOCO: ogni voce rispetta questa forma.
      id                 : interno, stabile per sempre
@@ -9,6 +9,16 @@
      simulaAmico(seed, amico) -> { risolto, punti, dettaglio, extra? }
    Giochi VERI: sequenza, analogia, hurdles, skystreak,
      brickbreaker, flyjet, poppedbubbles. Nessuno stub.
+   ------------------------------------------------------------
+   M5.4.5: BRICK BREAKER — UNA SOLA VITA ANCHE NELLA SIMULAZIONE.
+   - Il gioco ha una vita sola (VITE_INIZIALI: 1), ma la simulazione
+     degli amici lavorava ancora su 2 palline: "palline_perse" ora e'
+     0 se il muro e' completato, 1 se la pallina e' persa, e la causa
+     e' "pallina persa" invece di "palline esaurite".
+   - Il punteggio non cambia: la formula usa rotti, duri, capsule,
+     completamento e tempo, non le palline.
+   - _simulaBrickBreaker legge sempre il muro vero del giorno
+     (BB_infoMuro(seed)) quando l'hook c'e'.
    ------------------------------------------------------------
    M5.4.4: SEQUENZA e ANALOGIA DIVENTANO GIOCHI VERI.
    - Sequenza (js/sequenza/sequenza.js): generatore dal seed, 9 famiglie
@@ -239,7 +249,7 @@ function _simulaHurdles(seed, amico){
             tempo_s:Math.round(distanza/22*10)/10 } };
 }
 
-/* ---------- Brick Breaker ---------- */
+/* ---------- Brick Breaker (M5.4.5: UNA SOLA VITA anche qui) ---------- */
 let _bbPromessa=null;
 function _caricaBrickBreaker(){
   if(!_bbPromessa) _bbPromessa=_assicuraAudio().then(function(){ return _caricaScript("js/brickbreaker/brickbreaker.js"); });
@@ -273,9 +283,10 @@ function _simulaBrickBreaker(seed, amico){
                       :(rotti+"/"+base+" mattoni"),
     extra:{ mattoni_rotti:rotti, mattoni_totali:base, duriOro:duriOro, duri_rotti:duriRotti,
             capsule:capsule, durata_s:tempo,
-            palline_perse:completa?Math.floor(rnd()*2):2,
+            palline_perse:completa?0:1,          /* M5.4.5: una vita sola */
+            vite_iniziali:1,
             vita_massima_mattone:3, powerup_presi:[],
-            causa:completa?"":"palline esaurite" }
+            causa:completa?"":"pallina persa" }
   };
 }
 
@@ -430,7 +441,7 @@ const REGISTRO_GIOCHI = [
       contenitore.innerHTML="";
       contenitore.style.padding="0";
       const attesa=document.createElement("div"); attesa.className="stub";
-      attesa.textContent="Caricamento…";
+      attesa.textContent=S("g_st_caricamento");
       contenitore.appendChild(attesa);
       _caricaFlyJet().then(function(){
         if(typeof window.avviaFlyJet==="function"){
@@ -452,7 +463,7 @@ const REGISTRO_GIOCHI = [
       contenitore.innerHTML="";
       contenitore.style.padding="0";
       const attesa=document.createElement("div"); attesa.className="stub";
-      attesa.textContent="Caricamento…";
+      attesa.textContent=S("g_st_caricamento");
       contenitore.appendChild(attesa);
       _caricaPoppedBubbles().then(function(){
         if(typeof window.avviaPoppedBubbles==="function"){
@@ -474,7 +485,7 @@ const REGISTRO_GIOCHI = [
       contenitore.innerHTML="";
       contenitore.style.padding="0";
       const attesa=document.createElement("div"); attesa.className="stub";
-      attesa.textContent="Caricamento…";
+      attesa.textContent=S("g_st_caricamento");
       contenitore.appendChild(attesa);
       _caricaBrickBreaker().then(function(){
         if(typeof window.avviaBrickBreaker==="function"){
