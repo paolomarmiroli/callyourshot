@@ -1,11 +1,20 @@
 "use strict";
 /* ============================================================
-   CallYourShot — M5.3.3 · Motore
+   CallYourShot — M5.3.4 · Motore
    ------------------------------------------------------------
    Responsabilità: seed del giorno, rotazione settimanale, profezie,
    responso, streak, share, Veggente della settimana, i18n, DEBUG.
    NON contiene logica di gioco (sta in giochi.js) né testi (sta in stringhe.js).
    Amici SIMULATI (deterministici sul seed del giorno) fino a M3.
+   ------------------------------------------------------------
+   M5.3.4: FLAG DI DEBUG PERSISTENTE DI SESSIONE.
+   - ?debug=1 accende il debug E lo ricorda in sessionStorage: navigando
+     tra home e giochi (o ricaricando senza parametro) il debug resta
+     attivo finché la scheda non viene chiusa.
+   - ?debug=0 lo spegne subito e cancella il ricordo.
+   - localhost / 127.0.0.1 / ::1 / file:// restano sempre in debug.
+   - console.info("[motore] M5.3.4") all'avvio: bastano Console aperta
+     e un accordo sulla versione per sapere che file sta girando.
    ------------------------------------------------------------
    M5.3.3: TORNA ALLA HOME DAL RESPONSO.
    - tornaHome(): riporta a s-home e ridisegna la home (dove il
@@ -63,12 +72,26 @@
 
 function _rngM(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};}
 
-/* --- DEBUG: si accende solo in sviluppo (?debug=1 o localhost/file) --- */
+/* --- DEBUG: si accende solo in sviluppo (?debug=1 o localhost/file) ---
+   M5.3.4: ?debug=1 viene ricordato in sessionStorage, cosi' il debug
+   resta attivo per tutta la sessione della scheda anche togliendo il
+   parametro dall'URL (?debug=0 lo spegne e cancella il ricordo). */
+const DEBUG_CHIAVE="cys_debug_sessione";
 const DEBUG_ATTIVO=(function(){
   try{
-    if(location.search.indexOf("debug=1")>=0) return true;
+    const q=location.search;
+    if(/[?&]debug=0(&|$)/.test(q)){                /* spegnimento esplicito */
+      try{ sessionStorage.removeItem(DEBUG_CHIAVE); }catch(e){}
+      return false;
+    }
+    if(/[?&]debug=1(&|$)/.test(q)){                /* accensione: ricorda nella scheda */
+      try{ sessionStorage.setItem(DEBUG_CHIAVE,"1"); }catch(e){}
+      return true;
+    }
     const h=location.hostname;
-    return h==="localhost" || h==="127.0.0.1" || h==="::1" || h==="[::1]" || location.protocol==="file:";
+    if(h==="localhost" || h==="127.0.0.1" || h==="::1" || h==="[::1]" || location.protocol==="file:") return true;
+    try{ if(sessionStorage.getItem(DEBUG_CHIAVE)==="1") return true; }catch(e){}
+    return false;
   }catch(e){ return false; }
 })();
 
@@ -413,6 +436,7 @@ function azzeraDebug(){
 }
 
 /* --- Avvio --- */
+console.info("[motore] M5.3.4 — debug "+(DEBUG_ATTIVO?"attivo":"spento"));
 document.getElementById("titolo-app").addEventListener("click", registraTapTitolo);
 applicaStatiche();
 _blindaDebug();
