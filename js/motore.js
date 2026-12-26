@@ -1,13 +1,25 @@
 "use strict";
 /* ============================================================
-   CallYourShot — M5.3.1 · Motore
+   CallYourShot — M5.3.2 · Motore
    ------------------------------------------------------------
    Responsabilità: seed del giorno, rotazione settimanale, profezie,
    responso, streak, share, Veggente della settimana, i18n, DEBUG.
    NON contiene logica di gioco (sta in giochi.js) né testi (sta in stringhe.js).
    Amici SIMULATI (deterministici sul seed del giorno) fino a M3.
-   DEBUG: pannello a 3 tap sul titolo; override di data/gioco salvato
-   in localStorage e attivo finché non si preme "Disattiva tutto".
+   ------------------------------------------------------------
+   M5.3.2: DEBUG BLINDATO E RITOCCHI ALLA CORNICE.
+   - DEBUG_ATTIVO: ?debug=1 in URL, oppure localhost / 127.0.0.1 /
+     file://. Solo allora il pannello DEBUG esiste, il 3-tap sul
+     titolo lo apre e azzeraOggi() funziona. In produzione il
+     pannello resta nascosto, il pulsante "Svuota dati di oggi"
+     sparisce dal responso e azzeraOggi() non fa nulla.
+   - sotto-gioco: la schermata del gioco mostra la riga gioco_sotto
+     (era un <p> vuoto mai valorizzato).
+   - creaCondividi(): il nome del gioco va su una riga a parte,
+     cosi' la prima riga resta corta e non trabocca nelle anteprime
+     a larghezza fissa.
+   - _assicuraBottoneAllenamento(): margin-top 8 px sul secondo
+     pulsante, che altrimenti restava appiccicato a "Inizia".
    ------------------------------------------------------------
    M5.3.1: PULIZIA DEL PULSANTE ALLENAMENTO.
    - tolta una riga ridondante che assegnava il testo del pulsante
@@ -44,6 +56,15 @@
 
 function _rngM(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};}
 
+/* --- DEBUG: si accende solo in sviluppo (?debug=1 o localhost/file) --- */
+const DEBUG_ATTIVO=(function(){
+  try{
+    if(location.search.indexOf("debug=1")>=0) return true;
+    const h=location.hostname;
+    return h==="localhost" || h==="127.0.0.1" || h==="::1" || h==="[::1]" || location.protocol==="file:";
+  }catch(e){ return false; }
+})();
+
 /* --- Persone (livello sociale) --- */
 const AMICI=[
   {id:"marco",  nome:"Marco",  emoji:"🔴", accuratezza:0.45, notaChiave:"nota_marco"},
@@ -55,7 +76,7 @@ const BASE="cys_";
 
 /* --- DEBUG: override data/gioco (persistente finché disattivato) --- */
 function leggiDebug(){ try{ return JSON.parse(localStorage.getItem(BASE+"debug")||"{}"); }catch(e){ return {}; } }
-const DBG=leggiDebug();
+const DBG=DEBUG_ATTIVO ? leggiDebug() : {};
 
 /* --- Tempo: tutto in UTC. oggi() onora l'override di debug. --- */
 function oggi(){ return DBG.data ? new Date(DBG.data+"T12:00:00Z") : new Date(); }
@@ -109,6 +130,17 @@ function aggiornaVeggente(pt){
 function schermo(id){ document.querySelectorAll(".schermo").forEach(function(s){s.classList.remove("attiva");}); document.getElementById(id).classList.add("attiva"); }
 function applicaStatiche(){ document.querySelectorAll("[data-str]").forEach(function(e){ e.textContent=S(e.dataset.str); }); }
 
+/* M5.3.2: in produzione il pannello DEBUG e il pulsante di azzeramento non
+   devono esistere per l'utente. Restano solo con ?debug=1 o in locale. */
+function _blindaDebug(){
+  if(DEBUG_ATTIVO) return;
+  const p=document.getElementById("p-debug");
+  if(p) p.style.display="none";
+  document.querySelectorAll("#s-risultato button[onclick*='azzeraOggi']").forEach(function(b){
+    b.style.display="none";
+  });
+}
+
 /* --- Home --- */
 function disegnaHome(){
   const g=giocoSettimana();
@@ -140,6 +172,7 @@ function _assicuraBottoneAllenamento(){
     b=document.createElement("button");
     b.id="btn-allenamento";
     b.className=rif.className;
+    b.style.marginTop="8px";               /* M5.3.2: stacco dal pulsante sopra */
     b.onclick=avviaAllenamento;
     rif.parentNode.insertBefore(b, rif.nextSibling);
   }
@@ -186,6 +219,8 @@ function disegnaProfezie(){
 function _montaGioco(fineCb){
   const g=giocoSettimana();
   document.getElementById("titolo-gioco-run").textContent=S("titolo_run",{g:g.nome,d:chiaveGiorno()});
+  const sotto=document.getElementById("sotto-gioco");
+  if(sotto) sotto.textContent=S("gioco_sotto");   /* M5.3.2: riga mai valorizzata */
   const corpo=document.getElementById("corpo-gioco");
   corpo.innerHTML="";                       /* via il gioco precedente, per pulizia */
   try{
@@ -267,7 +302,7 @@ function disegnaRisultato(){
     n===4 ? S("streak4") :
     S("streak_res",{n:n, parola:n===1?S("giorno"):S("giorni")});
 
-  /* Filo settimale sempre aperto (Zeigarnik) */
+  /* Filo settimanale sempre aperto (Zeigarnik) */
   document.getElementById("linea-settimana").textContent=S("veggente_linea",{p:ST.veggente});
 
   /* Teaser del nuovo gioco: solo la domenica UTC, ultimo giorno della settimana di gioco */
@@ -295,11 +330,13 @@ function disegnaRisultato(){
 
   document.getElementById("griglia-share").textContent=ST.condividi;
   schermo("s-risultato");
+  _blindaDebug();
 }
 
 function creaCondividi(){
   const linea=ST.verdetti.map(function(x){return x.emoji+(x.ok?"✅":"❌")+(x.res.risolto?"🟩":"🟥");}).join(" ");
-  return "🔭 CallYourShot — "+chiaveGiorno()+" · "+giocoSettimana().nome+"\n"+linea+"\n"+ST.puntiTotali+" pt · streak "+ST.giorniStreak;
+  /* M5.3.2: nome del gioco su una riga a parte, cosi' la prima riga non trabocca */
+  return "🔭 CallYourShot — "+chiaveGiorno()+"\n"+giocoSettimana().nome+"\n"+linea+"\n"+ST.puntiTotali+" pt · streak "+ST.giorniStreak;
 }
 
 /* --- Azioni --- */
@@ -316,16 +353,21 @@ function sigilla(){
   schermo("s-gioco"); disegnaGioco();
 }
 function copiaCondividi(){ navigator.clipboard.writeText(ST.condividi).then(function(){ alert(S("copiato_alert")); }); }
-function azzeraOggi(){ localStorage.removeItem(BASE+"stato_"+chiaveGiorno()); location.reload(); }
+function azzeraOggi(){
+  if(!DEBUG_ATTIVO) return;                  /* M5.3.2: in produzione non azzera nulla */
+  localStorage.removeItem(BASE+"stato_"+chiaveGiorno()); location.reload();
+}
 
-/* --- DEBUG: 3 tap sul titolo --- */
+/* --- DEBUG: 3 tap sul titolo (solo se DEBUG_ATTIVO) --- */
 let _dbgTap=0, _dbgT0=0;
 function registraTapTitolo(){
+  if(!DEBUG_ATTIVO) return;
   const ora=Date.now();
   _dbgTap=(ora-_dbgT0<1200)?_dbgTap+1:1; _dbgT0=ora;
   if(_dbgTap>=3){ _dbgTap=0; toggleDebug(); }
 }
 function toggleDebug(){
+  if(!DEBUG_ATTIVO) return;
   const p=document.getElementById("p-debug");
   const apri=p.style.display==="none";
   p.style.display=apri?"block":"none";
@@ -341,17 +383,22 @@ function toggleDebug(){
   }
 }
 function salvaDebug(){
+  if(!DEBUG_ATTIVO) return;
   const d=document.getElementById("dbg-data").value;
   const g=document.getElementById("dbg-gioco").value;
   const nd={}; if(d) nd.data=d; if(g!=="") nd.gioco=parseInt(g,10);
   localStorage.setItem(BASE+"debug", JSON.stringify(nd));
   location.reload();
 }
-function azzeraDebug(){ localStorage.removeItem(BASE+"debug"); location.reload(); }
+function azzeraDebug(){
+  if(!DEBUG_ATTIVO) return;
+  localStorage.removeItem(BASE+"debug"); location.reload();
+}
 
 /* --- Avvio --- */
 document.getElementById("titolo-app").addEventListener("click", registraTapTitolo);
 applicaStatiche();
+_blindaDebug();
 caricaStato(); disegnaHome();
 if(ST.sigillato && !ST.finito){             /* M5.2: ricarica a metà partita -> si riprende il gioco */
   schermo("s-gioco"); disegnaGioco();
