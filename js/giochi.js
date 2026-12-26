@@ -1,14 +1,26 @@
 "use strict";
 /* ============================================================
-   CallYourShot — giochi.js (M5.4.5)
+   CallYourShot — giochi.js (M5.5)
    ------------------------------------------------------------
    CONTRATTO DI GIOCO: ogni voce rispetta questa forma.
      id                 : interno, stabile per sempre
      nome/descrizione   : da dizionario S("chiave")
      monta(contenitore, seed, fine)
      simulaAmico(seed, amico) -> { risolto, punti, dettaglio, extra? }
-   Giochi VERI: sequenza, analogia, hurdles, skystreak,
+   Giochi VERI: sequenza, blocchi, hurdles, skystreak,
      brickbreaker, flyjet, poppedbubbles. Nessuno stub.
+   ------------------------------------------------------------
+   M5.5: INCASTRI SOSTITUISCE ANALOGIA + SEQUENZA v2.0.
+   - Incastri (js/blocchi/blocchi.js): blocchi da incastrare su
+     griglia 8x8, tre pezzi in riva, righe/colonne piene, 3 minuti,
+     difficolta' media. Nuovo loader _caricaBlocchi() e nuova
+     _simulaBlocchi() che legge BL_infoGiorno(seed).celleMedie.
+   - Sequenza v2.0: 10 serie, tetto 3:00, VITE = 2 (un solo errore
+     tollerato). _simulaSequenza riscritta di conseguenza: stesso
+     modello del gioco (un errore perdona, il secondo chiude) e
+     punti 80 * corrette/10 + 10 a vita residua.
+   - "analogia" e la sua cartella js/analogia/ sono fuori dal
+     registro: il file si puo' eliminare.
    ------------------------------------------------------------
    M5.4.5: BRICK BREAKER — UNA SOLA VITA ANCHE NELLA SIMULAZIONE.
    - Il gioco ha una vita sola (VITE_INIZIALI: 1), ma la simulazione
@@ -26,7 +38,7 @@
      { nDomande, livelli, famiglie }.
    - Analogia (js/analogia/analogia.js): banca strutturata per relazione,
      6 domande, 3 vite. Espone AN_infoGiorno(seed) ->
-     { nDomande, livelli, relazioni }.
+     { nDomande, livelli, relazioni }. (Rimosso in M5.5.)
    - _simulaSequenza / _simulaAnalogia usano quei dati veri del giorno
      (come gia' per Brick Breaker, Fly Jet, Popped Bubbles) e ripiegano
      su una stima se l'hook non c'e'.
@@ -163,7 +175,7 @@ function _simulaSkyStreak(seed, amico){
            extra:{ tattica:tattica, tatticaSfidante:sfidante, vite:vite, ondata:ondata } };
 }
 
-/* ---------- SEQUENZA DI NUMERI (v1.0: canvas 2D, generatore dal seed) ---------- */
+/* ---------- SEQUENZA DI NUMERI (v2.0: 10 serie, 3 minuti, 1 errore) ---------- */
 let _sqPromessa=null;
 function _caricaSequenza(){
   if(!_sqPromessa) _sqPromessa=_assicuraAudio().then(function(){ return _caricaScript("js/sequenza/sequenza.js"); })
@@ -172,54 +184,61 @@ function _caricaSequenza(){
 }
 function _simulaSequenza(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+131);
-  let n=6;
+  let n=10;
   if(typeof window.SQ_infoGiorno==="function"){
-    try { n = window.SQ_infoGiorno(seed).nDomande || 6; } catch(e) { n = 6; }
+    try { n = window.SQ_infoGiorno(seed).nDomande || 10; } catch(e) { n = 10; }
   }
   const acc=Math.max(0.05, Math.min(0.98, amico.accuratezza||0.6));
-  const corrette=Math.round(n*acc*(0.5+0.5*rnd()));
-  const risolto=corrette>=n;
-  const vite=risolto?Math.max(1,3-Math.floor(rnd()*2)):Math.max(0,Math.floor(rnd()*3));
-  const tempo=Math.round(40+corrette*18+rnd()*30);
-  const punti=Math.round(corrette/n*70)+vite*10;
+  let corrette=0, errori=0, chiuso=false, i;
+  for(i=0;i<n;i++){
+    if(rnd()<acc) corrette++;
+    else { errori++; if(errori>1){ chiuso=true; break; } }   /* un solo errore tollerato */
+  }
+  const vite=Math.max(0,2-errori);
+  const risolto=!chiuso && corrette>=n;
+  const punti=Math.max(0,Math.min(100, Math.round(corrette/n*80)+vite*10));
+  const tempo=Math.min(180, Math.round(30+corrette*12+rnd()*30));
   return {
     risolto:risolto,
-    punti:Math.max(0,Math.min(100,punti)),
-    dettaglio:risolto?("tutte le "+n+" sequenze risolte in "+tempo+" s")
-                     :("fermata alla sequenza "+(corrette+1)+"/"+n),
+    punti:punti,
+    dettaglio:risolto?S("g_seq_det_v",{n:n,t:tempo})
+                     :S("g_seq_det_m",{i:Math.min(corrette+1,n),n:n,c:corrette}),
     extra:{ corrette:corrette, domande:n, vite:vite, tempo_s:tempo,
-            tentativi:corrette+Math.floor(rnd()*3), livello_max:3,
-            causa:risolto?"":"vite esaurite" }
+            tentativi:corrette+errori, livello_max:3,
+            causa:risolto?"":S(chiuso?"g_seq_causa_vite":"g_seq_causa_tempo") }
   };
 }
 
-/* ---------- ANALOGIA DI PAROLE (v1.0: canvas 2D, banca strutturata) ---------- */
-let _anPromessa=null;
-function _caricaAnalogia(){
-  if(!_anPromessa) _anPromessa=_assicuraAudio().then(function(){ return _caricaScript("js/analogia/analogia.js"); })
-    .catch(function(e){ _anPromessa=null; throw e; });
-  return _anPromessa;
+/* ---------- INCASTRI (v1.0: blocchi da incastrare, 8x8, 3 minuti) ---------- */
+let _blPromessa=null;
+function _caricaBlocchi(){
+  if(!_blPromessa) _blPromessa=_assicuraAudio().then(function(){ return _caricaScript("js/blocchi/blocchi.js"); })
+    .catch(function(e){ _blPromessa=null; throw e; });
+  return _blPromessa;
 }
-function _simulaAnalogia(seed, amico){
+function _simulaBlocchi(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+137);
-  let n=6;
-  if(typeof window.AN_infoGiorno==="function"){
-    try { n = window.AN_infoGiorno(seed).nDomande || 6; } catch(e) { n = 6; }
-  }
   const acc=Math.max(0.05, Math.min(0.98, amico.accuratezza||0.6));
-  const corrette=Math.round(n*acc*(0.5+0.5*rnd()));
-  const risolto=corrette>=n;
-  const vite=risolto?Math.max(1,3-Math.floor(rnd()*2)):Math.max(0,Math.floor(rnd()*3));
-  const tempo=Math.round(40+corrette*18+rnd()*30);
-  const punti=Math.round(corrette/n*70)+vite*10;
+  let celleMedie=3.2;
+  if(typeof window.BL_infoGiorno==="function"){
+    try { celleMedie = window.BL_infoGiorno(seed).celleMedie || 3.2; } catch(e) { celleMedie=3.2; }
+  }
+  const fattore=0.55+0.45*rnd();                       /* giornata buona o storta */
+  const su100=Math.round(acc*fattore*92 + celleMedie*2);
+  const punti=Math.max(0,Math.min(100,su100));
+  const punteggio=Math.round(punti/100*800);
+  const linee=Math.round(2+acc*fattore*18+rnd()*3);
+  const pezzi=Math.round(10+acc*fattore*38+rnd()*6);
+  const tempo=Math.min(180,Math.round(70+acc*90+rnd()*20));
+  const risolto=punti>=60;
   return {
     risolto:risolto,
-    punti:Math.max(0,Math.min(100,punti)),
-    dettaglio:risolto?("tutte le "+n+" analogie risolte in "+tempo+" s")
-                     :("fermata all'analogia "+(corrette+1)+"/"+n),
-    extra:{ corrette:corrette, domande:n, vite:vite, tempo_s:tempo,
-            tentativi:corrette+Math.floor(rnd()*3), livello_max:3,
-            causa:risolto?"":"vite esaurite" }
+    punti:punti,
+    dettaglio:S("g_blo_det",{l:linee,p:pezzi,s:punteggio}),
+    extra:{ linee:linee, pezzi:pezzi,
+            combo_max:risolto?Math.max(2,Math.floor(rnd()*4)+1):1,
+            punteggio:punteggio, tempo_s:tempo,
+            causa:risolto?"":(rnd()<0.5?S("g_blo_causa_tempo"):S("g_blo_causa_blocco")) }
   };
 }
 
@@ -368,7 +387,7 @@ function _simulaPoppedBubbles(seed, amico){
 
 const REGISTRO_GIOCHI = [
 
-  { /* --- SEQUENZA DI NUMERI (v1.0: canvas 2D, generatore dal seed) --- */
+  { /* --- SEQUENZA DI NUMERI (v2.0: 10 serie, 3 minuti, 1 errore) --- */
     id:"sequenza",
     nome:S("g_seq_nome"), descrizione:S("g_seq_desc"), teaser:S("g_seq_teaser"),
     monta:function(contenitore, seed, fine){
@@ -391,9 +410,9 @@ const REGISTRO_GIOCHI = [
     simulaAmico:function(seed, amico){ return _simulaSequenza(seed, amico); }
   },
 
-  { /* --- ANALOGIA DI PAROLE (v1.0: canvas 2D, banca strutturata) --- */
-    id:"analogia",
-    nome:S("g_ana_nome"), descrizione:S("g_ana_desc"), teaser:S("g_ana_teaser"),
+  { /* --- INCASTRI (v1.0: blocchi da incastrare, 8x8, 3 minuti) --- */
+    id:"blocchi",
+    nome:S("g_blo_nome"), descrizione:S("g_blo_desc"), teaser:S("g_blo_teaser"),
     monta:function(contenitore, seed, fine){
       contenitore.innerHTML="";
       contenitore.style.padding="0";
@@ -401,17 +420,17 @@ const REGISTRO_GIOCHI = [
       const attesa=document.createElement("div"); attesa.className="stub";
       attesa.textContent=S("g_st_caricamento");
       contenitore.appendChild(attesa);
-      _caricaAnalogia().then(function(){
-        if(typeof window.avviaAnalogia==="function"){
-          window.avviaAnalogia(seed, fine, contenitore);
+      _caricaBlocchi().then(function(){
+        if(typeof window.avviaBlocchi==="function"){
+          window.avviaBlocchi(seed, fine, contenitore);
         }else{
-          attesa.textContent="[Analogia] avviaAnalogia non trovata: verificare js/analogia/analogia.js";
+          attesa.textContent="[Incastri] avviaBlocchi non trovata: verificare js/blocchi/blocchi.js";
         }
       }).catch(function(e){
-        attesa.textContent="[Analogia] errore di caricamento: "+e.message;
+        attesa.textContent="[Incastri] errore di caricamento: "+e.message;
       });
     },
-    simulaAmico:function(seed, amico){ return _simulaAnalogia(seed, amico); }
+    simulaAmico:function(seed, amico){ return _simulaBlocchi(seed, amico); }
   },
 
   { /* --- HURDLES --- */
