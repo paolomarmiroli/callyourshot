@@ -1,23 +1,23 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/sequenza/sequenza.js
-   v1.4 — LA SEQUENZA (solo numeri · canvas 2D, seed deterministico)
+   v2.0 — LA SEQUENZA (solo numeri · canvas 2D, seed deterministico)
    ----------------------------------------------------------------------------
-   NOVITA' v1.4:
-   - SOLO NUMERI: eliminate le 8 famiglie di figure (rotazione, punti, forma,
-     quadrato, slot, poligono, frazione, prog). Il piano del giorno e' fatto
-     di 6 serie numeriche; SQ_infoGiorno().tipi e' sempre ["num"].
-   - INTRO PIU' LEGGIBILE: testo scuro pieno su pannello bianco, corpo 24 px,
-     meta 20 px, invito 24 px, e una mini-serie di esempio al posto dei
-     micromotivi di figure.
-   - HUD UNICA: fascia, metriche, tempo e vite passano da CYS_HUD, come negli
-     altri giochi. A sinistra: serie n/6 e punti correnti; centro: tempo;
-     destra: vite (pip oro).
-   - Timer: parte al primo tocco, non piu' durante la schermata d'ingresso.
+   NOVITA' v2.0:
+   - DIECI SERIE invece di sei: LIVELLI ha 10 voci
+     [1,1,2,2,2,3,3,3,3,3].
+   - TETTO TEMPO 3:00 (180 s) invece di 2:00.
+   - UN SOLO ERRORE TOLLERATO: VITE = 2 (due pip). Al primo errore si
+     perde un pip e si riprova la stessa serie; al secondo la partita
+     si chiude ("vite esaurite").
+   - PUNTI ritarati su 100: 80 dal numero di serie risolte + 10 per ogni
+     vita residua (max 20). Prima era 70 + 10 a vita, con 3 vite.
+   - INVARIATO: generatore numerico, intro, HUD via CYS_HUD, timer che
+     parte al primo tocco, suoni ed effetti da js/audio.js e js/effetti.js.
    ----------------------------------------------------------------------------
    Da aggiornare in stringhe.js (IT/EN/ES):
-     g_seq_intro_tit2  "DI NUMERI E FIGURE"  ->  "DI NUMERI" (e equivalenti)
-     g_seq_hud_punti   nuova chiave: "punti" / "points" / "puntos"
+     g_seq_meta   "10 serie · 1 errore · 3 minuti"
+     g_seq_desc   il testo con "Tre colpi: 100, 70, 50" non vale piu'
    ----------------------------------------------------------------------------
    Contratto (invariato):
      window.avviaSequenza(seed, fine [, contenitore])
@@ -27,10 +27,10 @@
 
   var SQ_CONFIG = {
     LARGHEZZA: 480, ALTEZZA: 854,
-    NUM_DOMANDE: 6,
-    VITE: 3,
-    TETTO_TEMPO_S: 120,
-    LIVELLI: [1, 2, 2, 3, 3, 3]
+    NUM_DOMANDE: 10,
+    VITE: 2,                    /* v2.0: un solo errore tollerato */
+    TETTO_TEMPO_S: 180,         /* v2.0: 3 minuti */
+    LIVELLI: [1, 1, 2, 2, 2, 3, 3, 3, 3, 3]
   };
 
   /* ------------------------------ utilita' ------------------------------- */
@@ -67,7 +67,7 @@
     g_seq_intro1: "Guarda la serie.",
     g_seq_intro2: "Trova la regola che la lega.",
     g_seq_intro3: "Scegli cosa viene dopo.",
-    g_seq_meta: "6 serie · 3 vite · 2 minuti",
+    g_seq_meta: "10 serie · 1 errore · 3 minuti",
     g_seq_giorno: "stesso schema per tutti, oggi",
     g_seq_tocca: "tocca per iniziare",
     g_seq_domanda: "cosa completa la serie?",
@@ -141,7 +141,7 @@
   }
 
   /* =========================================================================
-     GENERATORE NUMERICO (v1.3: parametri piu' alti)
+     GENERATORE NUMERICO
      ========================================================================= */
 
   var PRIMI = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71];
@@ -330,7 +330,7 @@
              opzioni: _mischia([a + d * 5, a + d * 6, a + d * 4, a + d * 5 + 1], r) };
   }
 
-  /* PIANO DEL GIORNO — v1.4: solo serie numeriche */
+  /* PIANO DEL GIORNO — v2.0: dieci serie numeriche */
   function _generaGiorno(seed) {
     var r = _mulberry32(((seed >>> 0) ^ 0xA5A5A5A5) >>> 0);
     var out = [], i;
@@ -748,7 +748,6 @@
 
     /* --------------------------- intro / fine ---------------------------- */
     function _disegnaIntro() {
-      /* fondo pieno, chiaro e opaco */
       var g = ctx.createLinearGradient(0, 0, 0, H);
       g.addColorStop(0, "#FBF6EA");
       g.addColorStop(1, "#EFE6D2");
@@ -758,7 +757,6 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "alphabetic";
 
-      /* titolo e sottotitolo */
       ctx.fillStyle = "#141826";
       ctx.font = "bold 54px " + font;
       ctx.fillText(_S("g_seq_nome"), W / 2, 178);
@@ -767,7 +765,6 @@
       ctx.font = "bold 26px " + font;
       ctx.fillText(_S("g_seq_intro_tit2"), W / 2, 222);
 
-      /* pannello regole: bianco pieno, bordo marcato */
       var px = 28, py = 268, pw = W - 56, ph = 318;
       ctx.fillStyle = "rgba(60,44,20,0.14)";
       _rr(px + 1, py + 5, pw, ph, 18); ctx.fill();
@@ -777,7 +774,6 @@
       ctx.lineWidth = 2;
       _rr(px + 1, py + 1, pw - 2, ph - 2, 18); ctx.stroke();
 
-      /* tre righe, corpo grande, inchiostro pieno */
       ctx.fillStyle = "#141826";
       ctx.font = "24px " + font;
       ctx.fillText(_S("g_seq_intro1"), W / 2, py + 62);
@@ -792,7 +788,6 @@
       _tessera(mx0 + 2 * (mw + mg), my, mw, mw, 8, "normale", 0.62);
       _tessera(mx0 + 3 * (mw + mg), my, mw, mw, "?", "slot", 0.62);
 
-      /* meta e nota del giorno */
       ctx.fillStyle = "#2A2E3D";
       ctx.font = "20px " + font;
       ctx.fillText(_S("g_seq_meta"), W / 2, py + 274);
@@ -801,7 +796,6 @@
       ctx.font = "bold 19px " + font;
       ctx.fillText(_S("g_seq_giorno"), W / 2, 646);
 
-      /* invito */
       ctx.fillStyle = "#141826";
       ctx.font = "bold 24px " + font;
       ctx.fillText(_S("g_seq_tocca"), W / 2, 716);
@@ -836,7 +830,8 @@
 
     /* --------------------------- punti / fine ---------------------------- */
     function _punti() {
-      var daCorrette = Math.round((S.corrette / piano.length) * 70);
+      /* v2.0: 80 dai risultati + 10 a vita residua (max 20 con due vite) = 100 */
+      var daCorrette = Math.round((S.corrette / piano.length) * 80);
       var daVite = Math.max(S.vite, 0) * 10;
       return { daCorrette: daCorrette, daVite: daVite, tot: daCorrette + daVite };
     }
