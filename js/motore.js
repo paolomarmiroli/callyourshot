@@ -1,11 +1,18 @@
 "use strict";
 /* ============================================================
-   CallYourShot — M5.3.2 · Motore
+   CallYourShot — M5.3.3 · Motore
    ------------------------------------------------------------
    Responsabilità: seed del giorno, rotazione settimanale, profezie,
    responso, streak, share, Veggente della settimana, i18n, DEBUG.
    NON contiene logica di gioco (sta in giochi.js) né testi (sta in stringhe.js).
    Amici SIMULATI (deterministici sul seed del giorno) fino a M3.
+   ------------------------------------------------------------
+   M5.3.3: TORNA ALLA HOME DAL RESPONSO.
+   - tornaHome(): riporta a s-home e ridisegna la home (dove il
+     pulsante diventa "Rivedi il responso" e compare "Allenamento"
+     con i run rimasti). Chiude il giro che prima richiedeva una
+     ricarica della pagina. Scroll in cima, se no dopo il responso
+     lungo la home si apre a metà.
    ------------------------------------------------------------
    M5.3.2: DEBUG BLINDATO E RITOCCHI ALLA CORNICE.
    - DEBUG_ATTIVO: ?debug=1 in URL, oppure localhost / 127.0.0.1 /
@@ -353,6 +360,16 @@ function sigilla(){
   schermo("s-gioco"); disegnaGioco();
 }
 function copiaCondividi(){ navigator.clipboard.writeText(ST.condividi).then(function(){ alert(S("copiato_alert")); }); }
+
+/* M5.3.3: dal responso si torna alla home senza ricaricare la pagina.
+   disegnaHome() rimette "Rivedi il responso" e "Allenamento (n)" perche'
+   ST.finito e' vero; lo scroll in cima evita di aprire la home a meta'. */
+function tornaHome(){
+  schermo("s-home");
+  disegnaHome();
+  window.scrollTo(0, 0);
+}
+
 function azzeraOggi(){
   if(!DEBUG_ATTIVO) return;                  /* M5.3.2: in produzione non azzera nulla */
   localStorage.removeItem(BASE+"stato_"+chiaveGiorno()); location.reload();
