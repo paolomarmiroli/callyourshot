@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — stringhe.js (M5.4.7)
+   CallYourShot — stringhe.js (M5.4.8)
    ------------------------------------------------------------
    Strategia: IT completo; EN e ES completi per le schermate
    dell'app e dei giochi. Fallback: chiave mancante nella lingua
@@ -9,6 +9,16 @@
    Vietato scrivere testo visibile nei file giochi.js/motore.js:
    tutto passa da S("chiave") con {variabili} per i valori dinamici.
    ------------------------------------------------------------
+   M5.4.8:
+   - SEQUENZA v1.4 (solo numeri):
+       g_seq_intro_tit2  "DI NUMERI E FIGURE" -> "DI NUMERI" (IT/EN/ES)
+       g_seq_desc        tolto "numeri o figure"
+       nuova chiave      g_seq_hud_punti ("punti"/"points"/"puntos")
+       restano inattive: g_seq_reg_rot / _punti / _forma / _quad /
+       _slot / _lati / _fraz / _prog (le figure non si generano piu')
+   - ANALOGIA v1.5 (2 minuti, come Sequenza):
+       g_ana_meta        "4 minuti" -> "2 minuti" (IT/EN/ES)
+       nuova chiave      g_ana_hud_punti ("punti"/"points"/"puntos")
    M5.4.7:
    - SEQUENZA v1.3: g_seq_meta aggiornata a 2 MINUTI (IT/EN/ES),
      di pari passo con TETTO_TEMPO_S = 120 nel gioco.
@@ -88,7 +98,7 @@ const STRINGHE = {
     g_all_esaurito: "oggi hai finito",
 
     g_seq_nome: "La Sequenza",
-    g_seq_desc: "Trova la regola che lega la serie — numeri o figure — e scegli cosa viene dopo. Primo colpo: 100 punti, secondo 70, terzo 50.",
+    g_seq_desc: "Trova la regola che lega la serie e scegli cosa viene dopo. Primo colpo: 100 punti, secondo 70, terzo 50.",
     g_seq_teaser: "Domani cambia gioco: ti attende qualcosa che cresce a passi regolari…",
     g_ana_nome: "L'Analogia",
     g_ana_desc: "Completa la coppia: A sta a B come C sta a…? Primo colpo 100 punti, poi 70, poi 50.",
@@ -120,8 +130,8 @@ const STRINGHE = {
     g_st_sim_v: "vittoria col Guardiano, {v} vite residue",
     g_st_sim_m: "fermata all'ondata {n}",
 
-    /* --- Sequenza di numeri e figure (v1.3) --- */
-    g_seq_intro_tit2: "DI NUMERI E FIGURE",
+    /* --- Sequenza di numeri (v1.4) --- */
+    g_seq_intro_tit2: "DI NUMERI",
     g_seq_intro1: "Guarda la serie.",
     g_seq_intro2: "Trova la regola che la lega.",
     g_seq_intro3: "Scegli cosa viene dopo.",
@@ -142,6 +152,7 @@ const STRINGHE = {
     g_seq_causa_tempo: "tempo scaduto",
     g_seq_hud: "sequenza",
     g_seq_hud_tempo: "tempo",
+    g_seq_hud_punti: "punti",
 
     /* --- Sequenza: regola numerica (M5.4.5) --- */
     g_seq_regola: "regola: {r}",
@@ -152,7 +163,7 @@ const STRINGHE = {
     g_seq_reg_intrecciata: "due serie alternate (+{p} e +{q})",
     g_seq_reg_primi: "numeri primi",
 
-    /* --- Sequenza: regola delle figure (M5.4.6) --- */
+    /* --- Sequenza: regola delle figure (M5.4.6, inattive dal v1.4) --- */
     g_seq_reg_rot: "gira di {d}° a ogni passo",
     g_seq_reg_punti: "aggiunge {d} per volta",
     g_seq_reg_forma: "le forme si ripetono in ciclo",
@@ -162,12 +173,12 @@ const STRINGHE = {
     g_seq_reg_fraz: "una fetta in più a ogni passo",
     g_seq_reg_prog: "cresce di {d} in più a ogni passo",
 
-    /* --- Analogia di parole (v1.0) --- */
+    /* --- Analogia di parole (v1.5) --- */
     g_ana_intro_tit2: "DI PAROLE",
     g_ana_intro1: "Guarda la coppia di parole.",
     g_ana_intro2: "Trova la relazione che le lega.",
     g_ana_intro3: "Scegli la parola che completa l'altra coppia.",
-    g_ana_meta: "6 analogie · 3 vite · 4 minuti",
+    g_ana_meta: "6 analogie · 3 vite · 2 minuti",
     g_ana_giorno: "stesso schema per tutti, oggi",
     g_ana_tocca: "tocca per iniziare",
     g_ana_domanda: "quale parola completa la coppia?",
@@ -185,6 +196,7 @@ const STRINGHE = {
     g_ana_causa_tempo: "tempo scaduto",
     g_ana_hud: "analogia",
     g_ana_hud_tempo: "tempo",
+    g_ana_hud_punti: "punti",
 
     /* --- relazioni della banca di Analogia --- */
     g_rel_rifugio: "rifugio",
@@ -268,7 +280,7 @@ const STRINGHE = {
     g_all_esaurito: "done for today",
 
     g_seq_nome: "The Sequence",
-    g_seq_desc: "Find the rule that links the series — numbers or shapes — and pick what comes next. First shot: 100 points, second 70, third 50.",
+    g_seq_desc: "Find the rule that links the series and pick what comes next. First shot: 100 points, second 70, third 50.",
     g_seq_teaser: "Tomorrow the game changes: something that grows in regular steps awaits you…",
     g_ana_nome: "The Analogy",
     g_ana_desc: "Complete the pair: A is to B as C is to…? First shot 100 points, then 70, then 50.",
@@ -300,8 +312,8 @@ const STRINGHE = {
     g_st_sim_v: "victory over the Guardian, {v} lives left",
     g_st_sim_m: "stopped at wave {n}",
 
-    /* --- Number and shape sequence (v1.3) --- */
-    g_seq_intro_tit2: "OF NUMBERS AND SHAPES",
+    /* --- Number sequence (v1.4) --- */
+    g_seq_intro_tit2: "OF NUMBERS",
     g_seq_intro1: "Look at the series.",
     g_seq_intro2: "Find the rule that links it.",
     g_seq_intro3: "Pick what comes next.",
@@ -322,6 +334,7 @@ const STRINGHE = {
     g_seq_causa_tempo: "time up",
     g_seq_hud: "sequence",
     g_seq_hud_tempo: "time",
+    g_seq_hud_punti: "points",
 
     /* --- Sequence: number rule (M5.4.5) --- */
     g_seq_regola: "rule: {r}",
@@ -332,7 +345,7 @@ const STRINGHE = {
     g_seq_reg_intrecciata: "two interleaved series (+{p} and +{q})",
     g_seq_reg_primi: "prime numbers",
 
-    /* --- Sequence: shape rule (M5.4.6) --- */
+    /* --- Sequence: shape rule (M5.4.6, unused since v1.4) --- */
     g_seq_reg_rot: "turns {d}° each step",
     g_seq_reg_punti: "adds {d} each time",
     g_seq_reg_forma: "the shapes repeat in a cycle",
@@ -342,12 +355,12 @@ const STRINGHE = {
     g_seq_reg_fraz: "one more slice each step",
     g_seq_reg_prog: "grows by {d} more each step",
 
-    /* --- Word analogy (v1.0) --- */
+    /* --- Word analogy (v1.5) --- */
     g_ana_intro_tit2: "OF WORDS",
     g_ana_intro1: "Look at the pair of words.",
     g_ana_intro2: "Find the relation that links them.",
     g_ana_intro3: "Pick the word that completes the other pair.",
-    g_ana_meta: "6 analogies · 3 lives · 4 minutes",
+    g_ana_meta: "6 analogies · 3 lives · 2 minutes",
     g_ana_giorno: "same set for everyone, today",
     g_ana_tocca: "tap to start",
     g_ana_domanda: "which word completes the pair?",
@@ -365,6 +378,7 @@ const STRINGHE = {
     g_ana_causa_tempo: "time up",
     g_ana_hud: "analogy",
     g_ana_hud_tempo: "time",
+    g_ana_hud_punti: "points",
 
     /* --- analogy bank relations --- */
     g_rel_rifugio: "shelter",
@@ -448,7 +462,7 @@ const STRINGHE = {
     g_all_esaurito: "hoy ya está",
 
     g_seq_nome: "La Secuencia",
-    g_seq_desc: "Encuentra la regla que une la serie — números o figuras — y elige lo que viene después. Primer tiro: 100 puntos, segundo 70, tercero 50.",
+    g_seq_desc: "Encuentra la regla que une la serie y elige lo que viene después. Primer tiro: 100 puntos, segundo 70, tercero 50.",
     g_seq_teaser: "Mañana cambia el juego: te espera algo que crece a pasos regulares…",
     g_ana_nome: "La Analogía",
     g_ana_desc: "Completa el par: A es a B como C es a…? Primer tiro 100 puntos, luego 70, luego 50.",
@@ -480,8 +494,8 @@ const STRINGHE = {
     g_st_sim_v: "victoria sobre el Guardián, {v} vidas restantes",
     g_st_sim_m: "detenido en la oleada {n}",
 
-    /* --- Secuencia de números y figuras (v1.3) --- */
-    g_seq_intro_tit2: "DE NÚMEROS Y FIGURAS",
+    /* --- Secuencia de números (v1.4) --- */
+    g_seq_intro_tit2: "DE NÚMEROS",
     g_seq_intro1: "Mira la serie.",
     g_seq_intro2: "Encuentra la regla que la une.",
     g_seq_intro3: "Elige lo que viene después.",
@@ -502,6 +516,7 @@ const STRINGHE = {
     g_seq_causa_tempo: "tiempo agotado",
     g_seq_hud: "secuencia",
     g_seq_hud_tempo: "tiempo",
+    g_seq_hud_punti: "puntos",
 
     /* --- Secuencia: regla numérica (M5.4.5) --- */
     g_seq_regola: "regla: {r}",
@@ -512,7 +527,7 @@ const STRINGHE = {
     g_seq_reg_intrecciata: "dos series intercaladas (+{p} y +{q})",
     g_seq_reg_primi: "números primos",
 
-    /* --- Secuencia: regla de las figuras (M5.4.6) --- */
+    /* --- Secuencia: regla de las figuras (M5.4.6, sin uso desde v1.4) --- */
     g_seq_reg_rot: "gira {d}° en cada paso",
     g_seq_reg_punti: "añade {d} por vez",
     g_seq_reg_forma: "las formas se repiten en ciclo",
@@ -522,12 +537,12 @@ const STRINGHE = {
     g_seq_reg_fraz: "una porción más en cada paso",
     g_seq_reg_prog: "crece {d} más en cada paso",
 
-    /* --- Analogía de palabras (v1.0) --- */
+    /* --- Analogía de palabras (v1.5) --- */
     g_ana_intro_tit2: "DE PALABRAS",
     g_ana_intro1: "Mira el par de palabras.",
     g_ana_intro2: "Encuentra la relación que las une.",
     g_ana_intro3: "Elige la palabra que completa el otro par.",
-    g_ana_meta: "6 analogías · 3 vidas · 4 minutos",
+    g_ana_meta: "6 analogías · 3 vidas · 2 minutos",
     g_ana_giorno: "mismo esquema para todos, hoy",
     g_ana_tocca: "toca para empezar",
     g_ana_domanda: "¿qué palabra completa el par?",
@@ -545,6 +560,7 @@ const STRINGHE = {
     g_ana_causa_tempo: "tiempo agotado",
     g_ana_hud: "analogía",
     g_ana_hud_tempo: "tiempo",
+    g_ana_hud_punti: "puntos",
 
     /* --- relaciones del banco de Analogía --- */
     g_rel_rifugio: "refugio",
