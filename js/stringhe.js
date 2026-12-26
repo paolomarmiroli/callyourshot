@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — stringhe.js (M5.4.8)
+   CallYourShot — stringhe.js (M5.4.9)
    ------------------------------------------------------------
    Strategia: IT completo; EN e ES completi per le schermate
    dell'app e dei giochi. Fallback: chiave mancante nella lingua
@@ -9,6 +9,9 @@
    Vietato scrivere testo visibile nei file giochi.js/motore.js:
    tutto passa da S("chiave") con {variabili} per i valori dinamici.
    ------------------------------------------------------------
+   M5.4.9:
+   - nuova chiave btn_home ("Torna alla home" / "Back to home" /
+     "Volver al inicio") per il pulsante in fondo al responso (M5.3.3).
    M5.4.8:
    - SEQUENZA v1.4 (solo numeri):
        g_seq_intro_tit2  "DI NUMERI E FIGURE" -> "DI NUMERI" (IT/EN/ES)
@@ -48,6 +51,7 @@ const STRINGHE = {
     come_3: "3. Al responso: punti per il gioco + 30 punti per ogni profezia indovinata.",
     btn_inizia: "Inizia la sfida di oggi",
     btn_rivedi: "Rivedi il responso",
+    btn_home: "Torna alla home",
     streak_zero: "Il tuo streak parte oggi: torna domani.",
     streak_bar: "🔥 Streak: {n} {parola}{extra}",
     extra_6: " — a un passo dal 7!",
@@ -230,6 +234,7 @@ const STRINGHE = {
     come_3: "3. In the verdict: game points + 30 points for each prophecy you got right.",
     btn_inizia: "Start today's challenge",
     btn_rivedi: "Review the verdict",
+    btn_home: "Back to home",
     streak_zero: "Your streak starts today: come back tomorrow.",
     streak_bar: "🔥 Streak: {n} {parola}{extra}",
     extra_6: " — one step from 7!",
@@ -412,6 +417,7 @@ const STRINGHE = {
     come_3: "3. En el veredicto: puntos por el juego + 30 puntos por cada profecía acertada.",
     btn_inizia: "Empieza el reto de hoy",
     btn_rivedi: "Revisar el veredicto",
+    btn_home: "Volver al inicio",
     streak_zero: "Tu racha empieza hoy: vuelve mañana.",
     streak_bar: "🔥 Racha: {n} {parola}{extra}",
     extra_6: " — ¡a un paso de 7!",
