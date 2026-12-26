@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — stringhe.js (M5.4.9)
+   CallYourShot — stringhe.js (M5.5)
    ------------------------------------------------------------
    Strategia: IT completo; EN e ES completi per le schermate
    dell'app e dei giochi. Fallback: chiave mancante nella lingua
@@ -8,6 +8,18 @@
    senza testo.
    Vietato scrivere testo visibile nei file giochi.js/motore.js:
    tutto passa da S("chiave") con {variabili} per i valori dinamici.
+   ------------------------------------------------------------
+   M5.5: INCASTRI SOSTITUISCE ANALOGIA + SEQUENZA v2.0.
+   - Nuove chiavi g_blo_* (21 in IT, EN, ES): nome, descrizione,
+     teaser, HUD, intro, fine, cause. Sono le chiavi che servono
+     a giochi.js M5.5 e a js/blocchi/blocchi.js.
+   - SEQUENZA v2.0 (10 serie, 3 minuti, un solo errore tollerato):
+       g_seq_meta   "10 serie · 1 errore · 3 minuti" (IT/EN/ES)
+       g_seq_desc   il testo con "Tre colpi: 100, 70, 50" non vale
+                    piu' (i punti ora sono 80 dalle serie + 10 a vita)
+   - Le chiavi g_ana_* e g_rel_* restano nel file ma nessun gioco
+     le usa piu': si possono togliere in un secondo momento
+     (prima REL_CHIAVI e SR() in fondo, poi le chiavi).
    ------------------------------------------------------------
    M5.4.9:
    - nuova chiave btn_home ("Torna alla home" / "Back to home" /
@@ -102,7 +114,7 @@ const STRINGHE = {
     g_all_esaurito: "oggi hai finito",
 
     g_seq_nome: "La Sequenza",
-    g_seq_desc: "Trova la regola che lega la serie e scegli cosa viene dopo. Primo colpo: 100 punti, secondo 70, terzo 50.",
+    g_seq_desc: "Trova la regola che lega la serie e scegli cosa viene dopo. 10 serie, 3 minuti, un solo errore tollerato.",
     g_seq_teaser: "Domani cambia gioco: ti attende qualcosa che cresce a passi regolari…",
     g_ana_nome: "L'Analogia",
     g_ana_desc: "Completa la coppia: A sta a B come C sta a…? Primo colpo 100 punti, poi 70, poi 50.",
@@ -134,12 +146,12 @@ const STRINGHE = {
     g_st_sim_v: "vittoria col Guardiano, {v} vite residue",
     g_st_sim_m: "fermata all'ondata {n}",
 
-    /* --- Sequenza di numeri (v1.4) --- */
+    /* --- Sequenza di numeri (v2.0: 10 serie · 3 minuti · 1 errore) --- */
     g_seq_intro_tit2: "DI NUMERI",
     g_seq_intro1: "Guarda la serie.",
     g_seq_intro2: "Trova la regola che la lega.",
     g_seq_intro3: "Scegli cosa viene dopo.",
-    g_seq_meta: "6 serie · 3 vite · 2 minuti",
+    g_seq_meta: "10 serie · 1 errore · 3 minuti",
     g_seq_giorno: "stesso schema per tutti, oggi",
     g_seq_tocca: "tocca per iniziare",
     g_seq_domanda: "cosa completa la serie?",
@@ -177,7 +189,29 @@ const STRINGHE = {
     g_seq_reg_fraz: "una fetta in più a ogni passo",
     g_seq_reg_prog: "cresce di {d} in più a ogni passo",
 
-    /* --- Analogia di parole (v1.5) --- */
+    /* --- Incastri (blocchi, 8x8, 3 minuti) — M5.5 --- */
+    g_blo_nome: "Incastri",
+    g_blo_desc: "Trascina i blocchi sulla griglia, riempi righe e colonne, fai punti. Tre minuti, griglia 8×8.",
+    g_blo_teaser: "Domani cambia gioco: ti attende qualcosa che va incastrato per bene…",
+    g_blo_hud: "incastri",
+    g_blo_hud_punti: "punti",
+    g_blo_intro_tit2: "DI BLOCCHI",
+    g_blo_intro1: "Trascina un blocco sulla griglia.",
+    g_blo_intro2: "Riempi una riga o una colonna.",
+    g_blo_intro3: "La linea piena sparisce e fai punti.",
+    g_blo_meta: "3 minuti · griglia 8×8",
+    g_blo_obiettivo: "obiettivo: {n} punti su 100",
+    g_blo_giorno: "stesso schema per tutti, oggi",
+    g_blo_tocca: "tocca per iniziare",
+    g_blo_combo: "combo ×{n}",
+    g_blo_ok_tit: "OBIETTIVO RAGGIUNTO",
+    g_blo_ko_tit: "PARTITA CHIUSA",
+    g_blo_punti: "PUNTI {p}",
+    g_blo_det: "{l} linee · {p} pezzi · {s} punti",
+    g_blo_causa_tempo: "tempo scaduto",
+    g_blo_causa_blocco: "nessun blocco entra più",
+
+    /* --- Analogia di parole (v1.5 — non piu' in rotazione dal M5.5) --- */
     g_ana_intro_tit2: "DI PAROLE",
     g_ana_intro1: "Guarda la coppia di parole.",
     g_ana_intro2: "Trova la relazione che le lega.",
@@ -202,7 +236,7 @@ const STRINGHE = {
     g_ana_hud_tempo: "tempo",
     g_ana_hud_punti: "punti",
 
-    /* --- relazioni della banca di Analogia --- */
+    /* --- relazioni della banca di Analogia (inattive dal M5.5) --- */
     g_rel_rifugio: "rifugio",
     g_rel_luogo_di_lavoro: "luogo di lavoro",
     g_rel_strumento: "strumento",
@@ -285,7 +319,7 @@ const STRINGHE = {
     g_all_esaurito: "done for today",
 
     g_seq_nome: "The Sequence",
-    g_seq_desc: "Find the rule that links the series and pick what comes next. First shot: 100 points, second 70, third 50.",
+    g_seq_desc: "Find the rule that links the series and pick what comes next. 10 series, 3 minutes, only one mistake allowed.",
     g_seq_teaser: "Tomorrow the game changes: something that grows in regular steps awaits you…",
     g_ana_nome: "The Analogy",
     g_ana_desc: "Complete the pair: A is to B as C is to…? First shot 100 points, then 70, then 50.",
@@ -317,12 +351,12 @@ const STRINGHE = {
     g_st_sim_v: "victory over the Guardian, {v} lives left",
     g_st_sim_m: "stopped at wave {n}",
 
-    /* --- Number sequence (v1.4) --- */
+    /* --- Number sequence (v2.0: 10 series · 3 minutes · 1 mistake) --- */
     g_seq_intro_tit2: "OF NUMBERS",
     g_seq_intro1: "Look at the series.",
     g_seq_intro2: "Find the rule that links it.",
     g_seq_intro3: "Pick what comes next.",
-    g_seq_meta: "6 series · 3 lives · 2 minutes",
+    g_seq_meta: "10 series · 1 mistake · 3 minutes",
     g_seq_giorno: "same set for everyone, today",
     g_seq_tocca: "tap to start",
     g_seq_domanda: "what completes the series?",
@@ -360,7 +394,29 @@ const STRINGHE = {
     g_seq_reg_fraz: "one more slice each step",
     g_seq_reg_prog: "grows by {d} more each step",
 
-    /* --- Word analogy (v1.5) --- */
+    /* --- Incastri (blocks, 8x8, 3 minutes) — M5.5 --- */
+    g_blo_nome: "Blocks",
+    g_blo_desc: "Drag the blocks onto the grid, fill rows and columns, score points. Three minutes, 8×8 grid.",
+    g_blo_teaser: "Tomorrow the game changes: something that needs fitting together awaits you…",
+    g_blo_hud: "blocks",
+    g_blo_hud_punti: "points",
+    g_blo_intro_tit2: "OF BLOCKS",
+    g_blo_intro1: "Drag a block onto the grid.",
+    g_blo_intro2: "Fill a row or a column.",
+    g_blo_intro3: "The full line vanishes and scores.",
+    g_blo_meta: "3 minutes · 8×8 grid",
+    g_blo_obiettivo: "target: {n} points out of 100",
+    g_blo_giorno: "same set for everyone, today",
+    g_blo_tocca: "tap to start",
+    g_blo_combo: "combo ×{n}",
+    g_blo_ok_tit: "TARGET REACHED",
+    g_blo_ko_tit: "GAME OVER",
+    g_blo_punti: "SCORE {p}",
+    g_blo_det: "{l} lines · {p} pieces · {s} points",
+    g_blo_causa_tempo: "time up",
+    g_blo_causa_blocco: "no block fits anymore",
+
+    /* --- Word analogy (v1.5 — no longer in rotation since M5.5) --- */
     g_ana_intro_tit2: "OF WORDS",
     g_ana_intro1: "Look at the pair of words.",
     g_ana_intro2: "Find the relation that links them.",
@@ -385,7 +441,7 @@ const STRINGHE = {
     g_ana_hud_tempo: "time",
     g_ana_hud_punti: "points",
 
-    /* --- analogy bank relations --- */
+    /* --- analogy bank relations (unused since M5.5) --- */
     g_rel_rifugio: "shelter",
     g_rel_luogo_di_lavoro: "workplace",
     g_rel_strumento: "tool",
@@ -468,7 +524,7 @@ const STRINGHE = {
     g_all_esaurito: "hoy ya está",
 
     g_seq_nome: "La Secuencia",
-    g_seq_desc: "Encuentra la regla que une la serie y elige lo que viene después. Primer tiro: 100 puntos, segundo 70, tercero 50.",
+    g_seq_desc: "Encuentra la regla que une la serie y elige lo que viene después. 10 series, 3 minutos, solo un error permitido.",
     g_seq_teaser: "Mañana cambia el juego: te espera algo que crece a pasos regulares…",
     g_ana_nome: "La Analogía",
     g_ana_desc: "Completa el par: A es a B como C es a…? Primer tiro 100 puntos, luego 70, luego 50.",
@@ -500,12 +556,12 @@ const STRINGHE = {
     g_st_sim_v: "victoria sobre el Guardián, {v} vidas restantes",
     g_st_sim_m: "detenido en la oleada {n}",
 
-    /* --- Secuencia de números (v1.4) --- */
+    /* --- Secuencia de números (v2.0: 10 series · 3 minutos · 1 error) --- */
     g_seq_intro_tit2: "DE NÚMEROS",
     g_seq_intro1: "Mira la serie.",
     g_seq_intro2: "Encuentra la regla que la une.",
     g_seq_intro3: "Elige lo que viene después.",
-    g_seq_meta: "6 series · 3 vidas · 2 minutos",
+    g_seq_meta: "10 series · 1 error · 3 minutos",
     g_seq_giorno: "mismo esquema para todos, hoy",
     g_seq_tocca: "toca para empezar",
     g_seq_domanda: "¿qué completa la serie?",
@@ -543,7 +599,29 @@ const STRINGHE = {
     g_seq_reg_fraz: "una porción más en cada paso",
     g_seq_reg_prog: "crece {d} más en cada paso",
 
-    /* --- Analogía de palabras (v1.5) --- */
+    /* --- Incastri (bloques, 8x8, 3 minutos) — M5.5 --- */
+    g_blo_nome: "Bloques",
+    g_blo_desc: "Arrastra los bloques a la cuadrícula, completa filas y columnas, suma puntos. Tres minutos, cuadrícula 8×8.",
+    g_blo_teaser: "Mañana cambia el juego: te espera algo que hay que encajar bien…",
+    g_blo_hud: "bloques",
+    g_blo_hud_punti: "puntos",
+    g_blo_intro_tit2: "DE BLOQUES",
+    g_blo_intro1: "Arrastra un bloque a la cuadrícula.",
+    g_blo_intro2: "Completa una fila o una columna.",
+    g_blo_intro3: "La línea completa desaparece y suma puntos.",
+    g_blo_meta: "3 minutos · cuadrícula 8×8",
+    g_blo_obiettivo: "objetivo: {n} puntos de 100",
+    g_blo_giorno: "mismo esquema para todos, hoy",
+    g_blo_tocca: "toca para empezar",
+    g_blo_combo: "combo ×{n}",
+    g_blo_ok_tit: "OBJETIVO LOGRADO",
+    g_blo_ko_tit: "PARTIDA CERRADA",
+    g_blo_punti: "PUNTOS {p}",
+    g_blo_det: "{l} líneas · {p} piezas · {s} puntos",
+    g_blo_causa_tempo: "tiempo agotado",
+    g_blo_causa_blocco: "ya no entra ningún bloque",
+
+    /* --- Analogía de palabras (v1.5 — fuera de rotación desde M5.5) --- */
     g_ana_intro_tit2: "DE PALABRAS",
     g_ana_intro1: "Mira el par de palabras.",
     g_ana_intro2: "Encuentra la relación que las une.",
@@ -568,7 +646,7 @@ const STRINGHE = {
     g_ana_hud_tempo: "tiempo",
     g_ana_hud_punti: "puntos",
 
-    /* --- relaciones del banco de Analogía --- */
+    /* --- relaciones del banco de Analogía (sin uso desde M5.5) --- */
     g_rel_rifugio: "refugio",
     g_rel_luogo_di_lavoro: "lugar de trabajo",
     g_rel_strumento: "herramienta",
@@ -607,6 +685,8 @@ function S(chiave, vars) {
    La banca (analogia.js) tiene il campo "rel" in italiano: qui si
    traduce il nome mostrato a schermo senza toccare i dati.
    Uso: SR("rifugio") -> "rifugio" / "shelter" / "refugio"
+   (nessun gioco lo usa piu' dal M5.5: si puo' eliminare questa parte
+   insieme alle chiavi g_rel_* nelle tre lingue)
    --------------------------------------------------------------------- */
 const REL_CHIAVI = {
   "rifugio": "g_rel_rifugio",
