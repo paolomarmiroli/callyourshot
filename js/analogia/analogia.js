@@ -1,36 +1,39 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/analogia/analogia.js
-   v1.4 — ANALOGIA DI PAROLE (canvas 2D, deterministica dal seed del giorno)
+   v1.5 — ANALOGIA DI PAROLE (canvas 2D, deterministica dal seed del giorno)
    ----------------------------------------------------------------------------
-   NOVITA' v1.4 — INTRO INGRANDITA:
-   - _disegnaIntro() riscritta con le stesse proporzioni della nuova intro
-     di Sequenza v1.3: titolo 52 px, sottotitolo 22, corpo regole 22,
-     meta 17, "tocca per iniziare" 21, pannello 250 px di altezza.
-   Nessuna modifica a logica, banca, generatore, punteggi, contratto.
-
-   NOVITA' v1.3 — PARAMETRIZZAZIONE DEI TESTI (IT / EN / ES):
-   - Nessun testo visibile hardcoded: ogni frase passa da S("chiave")
-     (js/stringhe.js) con i segnaposto {n} {c} {t} {i} {p} {r} {k}
-     come il resto del progetto. Chiavi usate: g_ana_* .
-   - Il nome della relazione mostrato a schermo passa da SR(it.rel):
-     la banca resta in italiano, il display segue la lingua attiva
-     (rifugio / shelter / refugio).
-   - _rel() e _S() sono due micro-guardie: se stringhe.js non ha la
-     chiave (o SR non esiste), si mostra un fallback locale e il gioco
-     non si rompe.
+   NOVITA' v1.5:
+   - TEMPO MASSIMO 2 MINUTI (TETTO_TEMPO_S = 120, era 240) come Sequenza;
+     il timer parte al primo tocco, non piu' durante la schermata d'ingresso.
+   - INTRO PIU' LEGGIBILE: fondo pieno opaco, pannello con bordo a 2 px,
+     corpo 24 px, meta 20 px, invito 24 px, testi bianchi pieni (niente piu'
+     grigi al 55-65%).
+   - HUD UNICA via CYS_HUD, come gli altri giochi: a sinistra "analogia n/6"
+     e "punti N", al centro il tempo, a destra le vite (pip arancio).
+     Rimossa la striscia scura disegnata a mano che copriva la fascia.
+   - TESTI IN GIOCO PIU' GRANDI: titolo 20 px, domanda 18 px, relazione e
+     "riprova" 19 px, vite rimaste 17 px.
+   - TESSERE: la larghezza ora segue il corpo ridotto per le parole lunghe,
+     cosi' le opzioni lunghe non escono piu' dalla colonna da 190 px.
    Nessuna modifica a banca, generatore, punteggi, contratto.
 
-   v1.2 (invariata):
-   - BANCA a 20 relazioni / ~1000 coppie (~50 per relazione).
-   - Refusi corretti (ROSPO, GHIACCIOLO, CAUCCIÙ, GHIACCIO, RIDERE, PENSARE,
+   Da aggiornare in stringhe.js (IT/EN/ES):
+     g_ana_meta    "6 analogie · 3 vite · 4 minuti" -> "... 2 minuti"
+     g_ana_hud_punti   nuova chiave: "punti" / "points" / "puntos"
+
+   v1.4 — INTRO INGRANDITA.
+   v1.3 — PARAMETRIZZAZIONE DEI TESTI (IT / EN / ES): ogni frase passa da
+     S("chiave") con segnaposto {n} {c} {t} {i} {p} {r} {k}; chiavi g_ana_*.
+     Il nome della relazione mostrato a schermo passa da SR(it.rel).
+     _rel() e _S() sono micro-guardie con fallback locale.
+   v1.2 — BANCA a 20 relazioni / ~1000 coppie (~50 per relazione).
+     Refusi corretti (ROSPO, GHIACCIOLO, CAUCCIÙ, GHIACCIO, RIDERE, PENSARE,
      LATTE/CARTONE; rimosse SOPRACCIGLIO/SUDORE e GUANCIA/ROSSORE; GENGIVA
      al posto della coppia errata CORE/ATTENZIONE).
-   - CONTROLLO DI UNIVOCITA': _preparaGruppo() indicizza per parola e
-     scarta le coppie ambigue (in diretta serve un solo partner di "a",
-     in inversa un solo partner di "b").
-   - Distrattori dalla stessa relazione, intruso dal livello 2, mai
-     doppioni fra le opzioni.
+     CONTROLLO DI UNIVOCITA': _preparaGruppo() indicizza per parola e
+     scarta le coppie ambigue. Distrattori dalla stessa relazione, intruso
+     dal livello 2, mai doppioni fra le opzioni.
 
    LA BANCA E' STRUTTURATA, NON UN ELENCO DI QUIZ:
    ogni voce e' una coppia + relazione dentro un gruppo con relazione e
@@ -50,7 +53,7 @@
    EFFETTI via CYS_FX (ripple, flash, pulse) con ponte _ponte.
    AUDIO: solo CYS_AUDIO (colpo, campanella, catena, scoppio, traguardo,
    morte).
-   HUD: CYS_HUD (fascia 22 px).
+   HUD: CYS_HUD (fascia 30 px in M5.5).
 
    Contratto:
      window.avviaAnalogia(seed, fine [, contenitore])
@@ -65,7 +68,7 @@
     LARGHEZZA: 480, ALTEZZA: 854,
     NUM_DOMANDE: 6,
     VITE: 3,
-    TETTO_TEMPO_S: 240,
+    TETTO_TEMPO_S: 120,          /* v1.5: 2 minuti, come Sequenza */
     LIVELLI: [1, 1, 2, 2, 3, 3]
   };
 
@@ -97,13 +100,14 @@
      ripiega sull'italiano locale. Mai una chiave grezza a schermo. */
   var _FALLBACK = {
     g_ana_hud: "analogia",
+    g_ana_hud_punti: "punti",
     g_ana_hud_tempo: "tempo",
     g_ana_nome: "L'Analogia",
     g_ana_intro_tit2: "DI PAROLE",
     g_ana_intro1: "Guarda la coppia di parole.",
     g_ana_intro2: "Trova la relazione che le lega.",
     g_ana_intro3: "Scegli la parola che completa l'altra coppia.",
-    g_ana_meta: "6 analogie · 3 vite · 4 minuti",
+    g_ana_meta: "6 analogie · 3 vite · 2 minuti",
     g_ana_giorno: "stesso schema per tutti, oggi",
     g_ana_tocca: "tocca per iniziare",
     g_ana_domanda: "quale parola completa la coppia?",
@@ -306,8 +310,7 @@ var BANCA = [
     ["CAPPELLO", "PAGLIA"], ["SACCO", "IUTA"], ["CAMINO", "PIETRA"], ["SCALA", "MARMO"], ["CANDELA", "CERA"],
     ["MATITA", "GRAFITE"], ["SAPONE", "GRASSO"]
   ]},
-
-{ rel: "categoria", liv: 1, coppie: [
+  { rel: "categoria", liv: 1, coppie: [
     ["MELA", "FRUTTO"], ["CANE", "ANIMALE"], ["MARGHERITA", "FIORE"], ["MARTELLO", "ATTREZZO"], ["ROSSO", "COLORE"],
     ["VIOLINO", "STRUMENTO"], ["CALCIO", "SPORT"], ["QUERCIA", "ALBERO"], ["CAMICIA", "INDUMENTO"], ["TRENO", "VEICOLO"],
     ["PERA", "FRUTTO"], ["BANANA", "FRUTTO"], ["CAROTA", "VERDURA"], ["SPINACIO", "VERDURA"], ["GATTO", "ANIMALE"],
@@ -667,15 +670,27 @@ var BANCA = [
       ctx.closePath();
     }
 
+    /* v1.5: il corpo del testo segue la lunghezza della parola, cosi' le
+       parole lunghe restano dentro la colonna da 190 px anche come opzioni. */
+    function _fontParola(testo) {
+      var lung = String(testo).length;
+      if (lung >= 15) return 15;
+      if (lung >= 12) return 17;
+      if (lung >= 10) return 19;
+      if (lung >= 8) return 21;
+      return 22;
+    }
+
     function _larghezzaParola(testo, fs) {
-      ctx.font = "bold " + fs + "px " + font;
-      return Math.min(300, ctx.measureText(testo).width + 34);
+      ctx.font = "bold " + (fs || _fontParola(testo)) + "px " + font;
+      return Math.min(300, ctx.measureText(String(testo)).width + 34);
     }
 
 /* tessera-parola: stato "normale" | "accesa" | "spenta" | "slot" | "giusta" | "sbagliata" */
     function _parola(cx, cy, testo, stato, fsBase) {
-      var fs = fsBase || 22;
-      var w = Math.max(84, _larghezzaParola(testo, fs));
+      var fs2 = _fontParola(testo);
+      if (fsBase && fsBase < fs2) fs2 = fsBase;
+      var w = Math.max(84, _larghezzaParola(testo, fs2));
       var h = 62;
       var x = cx - w / 2, y = cy - h / 2;
       var r = 12;
@@ -687,11 +702,11 @@ var BANCA = [
         _rr(x, y, w, h, r); ctx.fill();
         ctx.setLineDash([7, 6]);
         ctx.strokeStyle = "rgba(255,180,92," + (0.55 + 0.35 * battio).toFixed(2) + ")";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
         _rr(x + 1, y + 1, w - 2, h - 2, r); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = "rgba(255,180,92," + (0.5 + 0.35 * battio).toFixed(2) + ")";
-        ctx.font = "bold 24px " + font;
+        ctx.fillStyle = "rgba(255,180,92," + (0.65 + 0.3 * battio).toFixed(2) + ")";
+        ctx.font = "bold 28px " + font;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("?", cx, cy + 1);
@@ -704,13 +719,13 @@ var BANCA = [
 
       var g = ctx.createLinearGradient(0, y, 0, y + h);
       if (stato === "accesa" || stato === "giusta") {
-        g.addColorStop(0, "#5b4a2e"); g.addColorStop(0.5, "#3a2f1e"); g.addColorStop(1, "#2a2216");
+        g.addColorStop(0, "#8a6a3a"); g.addColorStop(0.5, "#5a4424"); g.addColorStop(1, "#3a2c17");
       } else if (stato === "spenta") {
         g.addColorStop(0, "#2a2f42"); g.addColorStop(1, "#22263a");
       } else if (stato === "sbagliata") {
-        g.addColorStop(0, "#7a2f2f"); g.addColorStop(1, "#5a1f1f");
+        g.addColorStop(0, "#8a3535"); g.addColorStop(1, "#5a1f1f");
       } else {
-        g.addColorStop(0, "#2f3550"); g.addColorStop(0.55, "#262b40"); g.addColorStop(1, "#1f2334");
+        g.addColorStop(0, "#343b58"); g.addColorStop(0.55, "#262b40"); g.addColorStop(1, "#1f2334");
       }
       ctx.fillStyle = g;
       _rr(x, y, w, h, r); ctx.fill();
@@ -729,8 +744,6 @@ var BANCA = [
 
       ctx.fillStyle = (stato === "accesa" || stato === "giusta") ? "#FFF3DC"
                     : (stato === "spenta" ? "rgba(242,244,248,0.35)" : "#F2F4F8");
-      var lung = String(testo).length;
-      var fs2 = lung >= 15 ? 13 : (lung >= 12 ? 15 : (lung === 10 ? 17 : (lung >= 8 ? 19 : fs)));
       ctx.font = "bold " + fs2 + "px " + font;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -762,7 +775,7 @@ var BANCA = [
     function _opzione(i) {
       var z = _zonaOpzione(i);
       var testo = piano[S.idx].opzioni[i];
-      _parola(z.x + z.w / 2, z.y + z.h / 2, testo, S.opStato[i] || "normale", 20);
+      _parola(z.x + z.w / 2, z.y + z.h / 2, testo, S.opStato[i] || "normale", 22);
     }
 
     /* ------------------------------ HUD ---------------------------------- */
@@ -773,24 +786,40 @@ var BANCA = [
     }
 
     function _disegnaHUD() {
-      ctx.fillStyle = "rgba(10,12,20,0.55)";
-      ctx.fillRect(0, 0, W, 22);
-      if (window.CYS_HUD && typeof CYS_HUD.fascia === "function") {
-        var z = CYS_HUD.fascia(ctx, W);
-        CYS_HUD.voce(ctx, z.xo, z.y, _S("g_ana_hud"), (S.idx + 1) + "/" + piano.length);
-        if (CYS_HUD.centro) CYS_HUD.centro(ctx, z.xc, z.y, _formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo));
-        else CYS_HUD.voce(ctx, z.xc, z.y, _S("g_ana_hud_tempo"), _formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo));
-        CYS_HUD.vite(ctx, z.xd, z.y, Math.max(S.vite, 0), AN_CONFIG.VITE, "#FFB45C");
+      var p = _punti().tot;
+      if (window.CYS_HUD && typeof window.CYS_HUD.fascia === "function") {
+        var z = window.CYS_HUD.fascia(ctx, W);
+        var fineX = z.xo;
+        if (typeof window.CYS_HUD.voce === "function") {
+          fineX = window.CYS_HUD.voce(ctx, z.xo, z.y, _S("g_ana_hud"),
+                                      (S.idx + 1) + "/" + piano.length);
+          window.CYS_HUD.voce(ctx, fineX + 14, z.y, _S("g_ana_hud_punti"), String(p));
+        }
+        if (typeof window.CYS_HUD.centro === "function") {
+          window.CYS_HUD.centro(ctx, z.xc, z.y, _formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo));
+        } else if (typeof window.CYS_HUD.voce === "function") {
+          window.CYS_HUD.voce(ctx, z.xc, z.y, _S("g_ana_hud_tempo"),
+                              _formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo));
+        }
+        if (typeof window.CYS_HUD.vite === "function") {
+          window.CYS_HUD.vite(ctx, z.xd, z.y, Math.max(S.vite, 0), AN_CONFIG.VITE, "#FFB45C");
+        }
       } else {
+        ctx.save();
+        ctx.fillStyle = "rgba(10,10,18,0.66)";
+        ctx.fillRect(0, 0, W, 30);
         ctx.font = "bold 13px " + font;
         ctx.fillStyle = "#ffffff";
         ctx.textAlign = "left";
-        ctx.fillText(_S("g_ana_hud").toUpperCase() + " " + (S.idx + 1) + "/" + piano.length, 10, 15);
+        ctx.textBaseline = "alphabetic";
+        ctx.fillText(_S("g_ana_hud") + " " + (S.idx + 1) + "/" + piano.length, 8, 20);
+        ctx.fillText(_S("g_ana_hud_punti") + " " + p, 120, 20);
         ctx.textAlign = "center";
-        ctx.fillText(_formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo), W / 2, 15);
+        ctx.fillText(_formattaTempo(AN_CONFIG.TETTO_TEMPO_S - S.tempo), W / 2, 20);
         ctx.textAlign = "right";
         ctx.fillStyle = "#FFB45C";
-        ctx.fillText("\u2665 " + Math.max(S.vite, 0), W - 10, 15);
+        ctx.fillText("\u2665 " + Math.max(S.vite, 0), W - 8, 20);
+        ctx.restore();
       }
       ctx.textAlign = "left";
     }
@@ -800,40 +829,41 @@ var BANCA = [
       var it = piano[S.idx];
 
       ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
       ctx.fillStyle = "#FFB45C";
-      ctx.font = "bold 15px " + font;
-      ctx.fillText(_S("g_ana_hud").toUpperCase(), W / 2, 62);
-      ctx.fillStyle = "rgba(242,244,248,0.55)";
-      ctx.font = "13px " + font;
-      ctx.fillText(_S("g_ana_domanda"), W / 2, 82);
+      ctx.font = "bold 20px " + font;
+      ctx.fillText(_S("g_ana_hud").toUpperCase(), W / 2, 60);
+      ctx.fillStyle = "rgba(242,244,248,0.88)";
+      ctx.font = "18px " + font;
+      ctx.fillText(_S("g_ana_domanda"), W / 2, 88);
 
       /* riga 1: a : b */
-      var wa = Math.max(84, _larghezzaParola(it.a, 22));
-      var wb = Math.max(84, _larghezzaParola(it.b, 22));
+      var wa = Math.max(84, Math.min(170, _larghezzaParola(it.a)));
+      var wb = Math.max(84, Math.min(170, _larghezzaParola(it.b)));
       var gap = 44;
       var tot1 = wa + gap + wb;
       var x1 = (W - tot1) / 2;
       _parola(x1 + wa / 2, ROW1_Y, it.a, "normale", 22);
-      ctx.fillStyle = "rgba(242,244,248,0.65)";
-      ctx.font = "bold 26px " + font;
+      ctx.fillStyle = "rgba(242,244,248,0.75)";
+      ctx.font = "bold 28px " + font;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(":", x1 + wa + gap / 2, ROW1_Y);
       _parola(x1 + wa + gap + wb / 2, ROW1_Y, it.b, "normale", 22);
 
       /* separatore "::" */
-      ctx.fillStyle = "rgba(255,180,92,0.55)";
-      ctx.font = "bold 22px " + font;
+      ctx.fillStyle = "rgba(255,180,92,0.75)";
+      ctx.font = "bold 24px " + font;
       ctx.fillText("::", W / 2, (ROW1_Y + ROW2_Y) / 2);
 
       /* riga 2: c : ? */
-      var wc = Math.max(84, _larghezzaParola(it.c, 22));
+      var wc = Math.max(84, Math.min(170, _larghezzaParola(it.c)));
       var slotW = 92;
       var tot2 = wc + gap + slotW;
       var x2 = (W - tot2) / 2;
       _parola(x2 + wc / 2, ROW2_Y, it.c, "normale", 22);
-      ctx.fillStyle = "rgba(242,244,248,0.65)";
-      ctx.font = "bold 26px " + font;
+      ctx.fillStyle = "rgba(242,244,248,0.75)";
+      ctx.font = "bold 28px " + font;
       ctx.fillText(":", x2 + wc + gap / 2, ROW2_Y);
 
       var slotX = x2 + wc + gap + slotW / 2;
@@ -846,21 +876,24 @@ var BANCA = [
       /* feedback */
       if (S.fase === "ok") {
         ctx.textAlign = "center";
-        ctx.fillStyle = "rgba(255,180,92,0.9)";
-        ctx.font = "bold 14px " + font;
-        ctx.fillText(_S("g_ana_relazione", { r: _rel(it.rel) }), W / 2, 372);
+        ctx.textBaseline = "alphabetic";
+        ctx.fillStyle = "#FFB45C";
+        ctx.font = "bold 19px " + font;
+        ctx.fillText(_S("g_ana_relazione", { r: _rel(it.rel) }), W / 2, 384);
       }
       if (S.fase === "ko" && S.scelto >= 0) {
         ctx.textAlign = "center";
-        ctx.fillStyle = "rgba(255,120,120,0.95)";
-        ctx.font = "bold 14px " + font;
-        ctx.fillText(_S("g_ana_riprova"), W / 2, 372);
+        ctx.textBaseline = "alphabetic";
+        ctx.fillStyle = "#ff8a8a";
+        ctx.font = "bold 19px " + font;
+        ctx.fillText(_S("g_ana_riprova"), W / 2, 384);
       }
 
       ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(242,244,248,0.42)";
-      ctx.font = "12px " + font;
-      ctx.fillText(_S("g_ana_vite_rimaste", { n: Math.max(S.vite, 0) }), W / 2, H - 26);
+      ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = "rgba(242,244,248,0.72)";
+      ctx.font = "17px " + font;
+      ctx.fillText(_S("g_ana_vite_rimaste", { n: Math.max(S.vite, 0) }), W / 2, H - 22);
     }
 
     /* curva di Bezier + fioritura */
@@ -917,69 +950,85 @@ var BANCA = [
 
     /* --------------------------- intro / fine ---------------------------- */
     function _disegnaIntro() {
-      ctx.fillStyle = "rgba(30,34,51,0.96)";
+      /* v1.5: fondo pieno opaco, testo bianco pieno, corpo 24 px */
+      var g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "#232840");
+      g.addColorStop(0.55, "#1E2233");
+      g.addColorStop(1, "#171a26");
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
 
       ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
 
       ctx.fillStyle = "#F2F4F8";
-      ctx.font = "bold 52px " + font;
-      ctx.fillText(_S("g_ana_nome"), W / 2, 208);
+      ctx.font = "bold 54px " + font;
+      ctx.fillText(_S("g_ana_nome"), W / 2, 178);
 
       ctx.fillStyle = "#FFB45C";
-      ctx.font = "bold 22px " + font;
-      ctx.fillText(_S("g_ana_intro_tit2"), W / 2, 250);
+      ctx.font = "bold 26px " + font;
+      ctx.fillText(_S("g_ana_intro_tit2"), W / 2, 222);
 
       /* pannello */
-      var px = 34, py = 292, pw = W - 68, ph = 250;
+      var px = 28, py = 268, pw = W - 56, ph = 318;
       ctx.fillStyle = "rgba(0,0,0,0.35)";
       _rr(px + 1, py + 5, pw, ph, 18); ctx.fill();
       ctx.fillStyle = "#262B40";
       _rr(px, py, pw, ph, 18); ctx.fill();
-      ctx.strokeStyle = "rgba(255,180,92,0.35)";
-      ctx.lineWidth = 1.5;
-      _rr(px + 0.5, py + 0.5, pw - 1, ph - 1, 18); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,180,92,0.60)";
+      ctx.lineWidth = 2;
+      _rr(px + 1, py + 1, pw - 2, ph - 2, 18); ctx.stroke();
 
       ctx.fillStyle = "#F2F4F8";
-      ctx.font = "22px " + font;
-      ctx.fillText(_S("g_ana_intro1"), W / 2, py + 72);
-      ctx.fillText(_S("g_ana_intro2"), W / 2, py + 112);
-      ctx.fillText(_S("g_ana_intro3"), W / 2, py + 152);
+      ctx.font = "24px " + font;
+      ctx.fillText(_S("g_ana_intro1"), W / 2, py + 62);
+      ctx.fillText(_S("g_ana_intro2"), W / 2, py + 108);
+      ctx.fillText(_S("g_ana_intro3"), W / 2, py + 154);
 
-      ctx.fillStyle = "rgba(242,244,248,0.72)";
-      ctx.font = "17px " + font;
-      ctx.fillText(_S("g_ana_meta"), W / 2, py + 204);
+      /* miniesempio: RE : REGINA = DOTTORE : ? */
+      var ey = py + 206;
+      ctx.fillStyle = "rgba(255,180,92,0.95)";
+      ctx.font = "bold 22px " + font;
+      ctx.fillText("RE : REGINA  =  DOTTORE : ?", W / 2, ey);
+
+      ctx.fillStyle = "#D6DAE6";
+      ctx.font = "20px " + font;
+      ctx.fillText(_S("g_ana_meta"), W / 2, py + 256);
 
       ctx.fillStyle = "#FFB45C";
-      ctx.font = "bold 17px " + font;
-      ctx.fillText(_S("g_ana_giorno"), W / 2, py + 234);
+      ctx.font = "bold 19px " + font;
+      ctx.fillText(_S("g_ana_giorno"), W / 2, py + 290);
 
-      ctx.fillStyle = "rgba(242,244,248,0.62)";
-      ctx.font = "bold 21px " + font;
-      ctx.fillText(_S("g_ana_tocca"), W / 2, 660);
+      ctx.fillStyle = "#F2F4F8";
+      ctx.font = "bold 24px " + font;
+      ctx.fillText(_S("g_ana_tocca"), W / 2, 716);
       ctx.textAlign = "left";
     }
 
     function _disegnaFine() {
-      ctx.fillStyle = "rgba(30,34,51,0.95)";
+      var g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "#232840");
+      g.addColorStop(1, "#171a26");
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
       ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
 
       ctx.fillStyle = S.risolto ? "#FFB45C" : "#ff6b6b";
-      ctx.font = "bold 34px " + font;
+      ctx.font = "bold 40px " + font;
       ctx.fillText(_S(S.risolto ? "g_ana_ok_tit" : "g_ana_ko_tit"), W / 2, 250);
 
       ctx.fillStyle = "#F2F4F8";
-      ctx.font = "bold 24px " + font;
-      ctx.fillText(_S("g_ana_corrette", { c: S.corrette, n: piano.length }), W / 2, 300);
+      ctx.font = "bold 30px " + font;
+      ctx.fillText(_S("g_ana_corrette", { c: S.corrette, n: piano.length }), W / 2, 316);
 
-      ctx.fillStyle = "rgba(242,244,248,0.65)";
-      ctx.font = "15px " + font;
-      ctx.fillText(_S("g_ana_tempo_tent", { t: Math.round(S.tempo), k: S.tentativi }), W / 2, 332);
+      ctx.fillStyle = "rgba(242,244,248,0.82)";
+      ctx.font = "19px " + font;
+      ctx.fillText(_S("g_ana_tempo_tent", { t: Math.round(S.tempo), k: S.tentativi }), W / 2, 356);
 
       ctx.fillStyle = "#FFB45C";
-      ctx.font = "bold 16px " + font;
-      ctx.fillText(_S("g_ana_punti", { p: _punti().tot }), W / 2, 372);
+      ctx.font = "bold 22px " + font;
+      ctx.fillText(_S("g_ana_punti", { p: _punti().tot }), W / 2, 410);
       ctx.textAlign = "left";
     }
 
@@ -1081,7 +1130,8 @@ var BANCA = [
     }
 
     function _update(dt) {
-      S.tempo += dt;
+      /* v1.5: il tempo scorre solo in partita */
+      if (S.fase !== "intro" && S.fase !== "fine") S.tempo += dt;
 
       if (S.scossa > 0) S.scossa -= dt;
       if (S.lampo > 0) S.lampo -= dt;
