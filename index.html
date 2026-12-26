@@ -12,45 +12,52 @@
   .schermo{display:none;animation:entrata .25s ease;}
   .schermo.attiva{display:block;}
   @keyframes entrata{from{opacity:0;transform:translateY(6px);}to{opacity:1;}}
-  h1{font-size:25px;margin-bottom:4px;cursor:pointer;user-select:none;} h2{font-size:17px;margin-bottom:10px;}
-  .sotto{color:var(--mut);font-size:13px;margin-bottom:16px;}
-  .carta{background:var(--card);border:1px solid #2b2740;border-radius:14px;padding:16px;margin-bottom:12px;}
-  .badge{display:inline-block;background:var(--soft);color:var(--accent);font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;margin-bottom:10px;}
-  .barra-streak{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px;color:var(--gold);}
-  button{background:var(--accent);color:#fff;border:none;padding:13px 16px;border-radius:12px;font-size:15px;font-weight:600;cursor:pointer;width:100%;transition:filter .15s;}
+  h1{font-size:26px;margin-bottom:6px;cursor:pointer;user-select:none;} h2{font-size:20px;margin-bottom:10px;}
+  .sotto{color:var(--mut);font-size:16px;line-height:1.45;margin-bottom:16px;}
+  .carta{background:var(--card);border:1px solid #2b2740;border-radius:14px;padding:18px;margin-bottom:12px;}
+  .badge{display:inline-block;background:var(--soft);color:var(--accent);font-size:14px;font-weight:600;padding:5px 12px;border-radius:999px;margin-bottom:10px;}
+  .barra-streak{background:var(--soft);border-radius:10px;padding:12px 14px;font-size:16px;margin-bottom:12px;color:var(--gold);}
+  button{background:var(--accent);color:#fff;border:none;padding:14px 16px;border-radius:12px;font-size:17px;font-weight:600;cursor:pointer;width:100%;transition:filter .15s;}
   button:hover{filter:brightness(1.15);} button:disabled{background:#3a3552;cursor:not-allowed;}
-  button.secondario{background:transparent;border:1px solid var(--accent);color:var(--accent);}
+  button.secondario{background:transparent;border:1px solid var(--accent);color:var(--accent);font-size:16px;}
   .seq{font-size:23px;font-weight:700;letter-spacing:2px;text-align:center;padding:18px;background:#262240;border-radius:12px;margin-bottom:12px;line-height:1.5;}
   .opzioni{display:grid;gap:10px;}
-  .opzione{background:#262240;border:2px solid transparent;border-radius:12px;padding:14px;font-size:16px;text-align:center;}
+  .opzione{background:#262240;border:2px solid transparent;border-radius:12px;padding:14px;font-size:17px;text-align:center;}
   .opzione.corretta{border-color:var(--ok);background:#143527;}
   .opzione.sbagliata{border-color:var(--bad);background:#3a1520;opacity:.6;}
-  .stub{background:#262240;border-radius:12px;padding:18px;font-size:14px;text-align:center;color:var(--mut);}
+  .stub{background:#262240;border-radius:12px;padding:18px;font-size:16px;line-height:1.5;text-align:center;color:var(--mut);}
   .amico{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #2b2740;align-items:center;}
   .amico:last-child{border:none;}
   .avatar{width:42px;height:42px;border-radius:50%;background:#262240;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;}
   .amico .info{flex:1;}
-  .amico .nome{font-weight:600;font-size:15px;}
-  .amico .nota{color:var(--mut);font-size:12px;margin-left:6px;}
+  .amico .nome{font-weight:600;font-size:17px;}
+  .amico .nota{color:var(--mut);font-size:14px;margin-left:6px;}
   .riga-scelta{display:flex;gap:6px;margin-top:8px;}
-  .scelta{flex:1;background:#262240;border:2px solid transparent;border-radius:10px;padding:9px 4px;font-size:13px;width:auto;}
+  .scelta{flex:1;background:#262240;border:2px solid transparent;border-radius:10px;padding:10px 4px;font-size:15px;width:auto;}
   .scelta.sel-si{border-color:var(--ok);background:#143527;}
   .scelta.sel-no{border-color:var(--bad);background:#3a1520;}
   .due-colonne{display:flex;gap:12px;}
   .due-colonne>.carta{flex:1;margin-bottom:12px;}
   .punti{font-size:38px;font-weight:800;color:var(--gold);text-align:center;}
-  .etichetta-punti{text-align:center;color:var(--mut);font-size:12px;margin-top:4px;}
-  .verdetto{padding:9px 0;border-bottom:1px solid #2b2740;font-size:14px;}
+  .etichetta-punti{text-align:center;color:var(--mut);font-size:14px;margin-top:4px;}
+  .verdetto{padding:11px 0;border-bottom:1px solid #2b2740;font-size:16px;line-height:1.5;}
   .verdetto:last-child{border:none;}
   .verdetto .ok{color:var(--ok);font-weight:700;} .verdetto .ko{color:var(--bad);font-weight:700;}
-  .muto{color:var(--mut);font-size:13px;}
-  .condividi{font-family:monospace;font-size:15px;line-height:1.6;white-space:pre;text-align:center;background:#262240;border-radius:12px;padding:12px;}
-  .banner-streak{background:var(--soft);border-radius:10px;padding:12px;font-size:14px;color:var(--gold);margin-bottom:12px;text-align:center;}
-  .linea-settimana{font-size:13px;color:var(--accent);margin-bottom:12px;text-align:center;}
-  .teaser{background:#143527;border:1px solid #1e5c3a;border-radius:10px;padding:12px;font-size:13px;margin-bottom:12px;text-align:center;color:#b8f0cd;}
+  .muto{color:var(--mut);font-size:16px;line-height:1.5;}
+
+  /* Home: descrizione del gioco e "Come funziona" piu' leggibili */
+  .desc-gioco{color:var(--mut);font-size:18px;line-height:1.5;}
+  .come-testo{color:var(--mut);font-size:17px;line-height:1.7;}
+
+  /* Anteprima del testo da condividere: va a capo invece di sforare a destra */
+  .condividi{font-family:monospace;font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%;text-align:center;background:#262240;border-radius:12px;padding:12px;}
+
+  .banner-streak{background:var(--soft);border-radius:10px;padding:12px;font-size:16px;color:var(--gold);margin-bottom:12px;text-align:center;}
+  .linea-settimana{font-size:15px;color:var(--accent);margin-bottom:12px;text-align:center;}
+  .teaser{background:#143527;border:1px solid #1e5c3a;border-radius:10px;padding:12px;font-size:15px;line-height:1.5;margin-bottom:12px;text-align:center;color:#b8f0cd;}
   .debug{border:1px dashed var(--bad);}
-  .debug label{display:block;font-size:12px;color:var(--mut);margin:8px 0 4px;}
-  .debug input,.debug select{width:100%;background:#14121f;border:1px solid #3a3552;color:var(--txt);padding:8px;border-radius:8px;font-size:14px;}
+  .debug label{display:block;font-size:13px;color:var(--mut);margin:8px 0 4px;}
+  .debug input,.debug select{width:100%;background:#14121f;border:1px solid #3a3552;color:var(--txt);padding:8px;border-radius:8px;font-size:15px;}
 </style>
 </head>
 <body>
@@ -64,11 +71,11 @@
     <div class="carta">
       <span class="badge" id="badge-gioco"></span>
       <h2 id="titolo-gioco"></h2>
-      <p class="muto" id="desc-gioco"></p>
+      <p class="desc-gioco" id="desc-gioco"></p>
     </div>
     <div class="carta">
       <h2 data-str="come_titolo">Come funziona</h2>
-      <p class="muto"><span data-str="come_1">1. Sigilli le profezie sui tuoi amici.</span><br>
+      <p class="come-testo"><span data-str="come_1">1. Sigilli le profezie sui tuoi amici.</span><br>
       <span data-str="come_2">2. Giochi lo schema del giorno (identico per tutti).</span><br>
       <span data-str="come_3">3. Al responso: punti per il gioco + 30 punti per ogni profezia indovinata.</span></p>
     </div>
