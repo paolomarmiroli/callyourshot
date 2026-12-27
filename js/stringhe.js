@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — stringhe.js (M5.5)
+   CallYourShot — stringhe.js (M5.6)
    ------------------------------------------------------------
    Strategia: IT completo; EN e ES completi per le schermate
    dell'app e dei giochi. Fallback: chiave mancante nella lingua
@@ -8,6 +8,13 @@
    senza testo.
    Vietato scrivere testo visibile nei file giochi.js/motore.js:
    tutto passa da S("chiave") con {variabili} per i valori dinamici.
+   ------------------------------------------------------------
+   M5.6: ALLENAMENTO — DUE RUN PER GIOCO AL GIORNO.
+   - g_all_finiti: "Hai fatto i 3 allenamenti" -> "Hai fatto i 2
+     allenamenti di oggi su questo gioco" (IT/EN/ES), di pari
+     passo con allenamento.js v1.2 (MAX_AL_GIORNO = 2 per gioco).
+   - Il resto delle chiavi g_all_* e' invariato: titolo con {n}
+     rimasti, esito, punti, pulsanti.
    ------------------------------------------------------------
    M5.5: INCASTRI SOSTITUISCE ANALOGIA + SEQUENZA v2.0.
    - Nuove chiavi g_blo_* (21 in IT, EN, ES): nome, descrizione,
@@ -43,8 +50,8 @@
      g_seq_intro1/2/3, g_seq_meta, g_seq_domanda) e aggiunte le
      8 chiavi della regola delle figure: g_seq_reg_rot / _punti /
      _forma / _quad / _slot / _lati / _fraz / _prog (IT/EN/ES).
-   - ALLENAMENTO (seed libero, max 3 al giorno): aggiunte le
-     chiavi g_all_* (titolo, esito, punti, pulsanti, esaurito).
+   - ALLENAMENTO (seed libero): aggiunte le chiavi g_all_*
+     (titolo, esito, punti, pulsanti, esaurito).
    - g_seq_desc aggiornata ("numeri o figure").
    M5.4.5: 7 chiavi della regola numerica di Sequenza.
    M5.4.4: chiavi di Sequenza e Analogia, 20 relazioni g_rel_*,
@@ -102,7 +109,7 @@ const STRINGHE = {
     btn_allenamento: "Allenamento",
     titolo_allenamento: "Allenamento · {g} (non conta)",
 
-    /* --- Allenamento (seed libero, max 3 al giorno) --- */
+    /* --- Allenamento (seed libero, 2 run al giorno per gioco) --- */
     g_all_titolo: "Allenamento · {g} · {n} rimasti",
     g_all_riuscito: "Allenamento riuscito!",
     g_all_mancato: "Allenamento non riuscito",
@@ -110,7 +117,7 @@ const STRINGHE = {
     g_all_punti: "punti allenamento: {p}",
     g_all_ancora: "Ancora un allenamento",
     g_all_chiudi: "Chiudi",
-    g_all_finiti: "Hai fatto i 3 allenamenti di oggi: domani si ricomincia.",
+    g_all_finiti: "Hai fatto i 2 allenamenti di oggi su questo gioco: domani si ricomincia.",
     g_all_esaurito: "oggi hai finito",
 
     g_seq_nome: "La Sequenza",
@@ -307,7 +314,7 @@ const STRINGHE = {
     btn_allenamento: "Practice",
     titolo_allenamento: "Practice · {g} (doesn't count)",
 
-    /* --- Practice (free seed, max 3 a day) --- */
+    /* --- Practice (free seed, 2 runs a day per game) --- */
     g_all_titolo: "Practice · {g} · {n} left",
     g_all_riuscito: "Practice complete!",
     g_all_mancato: "Practice failed",
@@ -315,7 +322,7 @@ const STRINGHE = {
     g_all_punti: "practice points: {p}",
     g_all_ancora: "One more practice",
     g_all_chiudi: "Close",
-    g_all_finiti: "You've used your 3 practice runs for today: back tomorrow.",
+    g_all_finiti: "You've used your 2 practice runs for this game today: back tomorrow.",
     g_all_esaurito: "done for today",
 
     g_seq_nome: "The Sequence",
@@ -512,7 +519,7 @@ const STRINGHE = {
     btn_allenamento: "Entrenamiento",
     titolo_allenamento: "Entrenamiento · {g} (no cuenta)",
 
-    /* --- Entrenamiento (semilla libre, máx. 3 al día) --- */
+    /* --- Entrenamiento (semilla libre, 2 partidas al día por juego) --- */
     g_all_titolo: "Entrenamiento · {g} · {n} restantes",
     g_all_riuscito: "¡Entrenamiento superado!",
     g_all_mancato: "Entrenamiento fallido",
@@ -520,7 +527,7 @@ const STRINGHE = {
     g_all_punti: "puntos de entrenamiento: {p}",
     g_all_ancora: "Otro entrenamiento",
     g_all_chiudi: "Cerrar",
-    g_all_finiti: "Has hecho los 3 entrenamientos de hoy: mañana se reanuda.",
+    g_all_finiti: "Has hecho los 2 entrenamientos de hoy en este juego: mañana se reanuda.",
     g_all_esaurito: "hoy ya está",
 
     g_seq_nome: "La Secuencia",
