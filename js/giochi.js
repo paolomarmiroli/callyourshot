@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — giochi.js (M5.5)
+   CallYourShot — giochi.js (M5.6)
    ------------------------------------------------------------
    CONTRATTO DI GIOCO: ogni voce rispetta questa forma.
      id                 : interno, stabile per sempre
@@ -10,15 +10,25 @@
    Giochi VERI: sequenza, blocchi, hurdles, skystreak,
      brickbreaker, flyjet, poppedbubbles. Nessuno stub.
    ------------------------------------------------------------
+   M5.6: SIMULAZIONI SEQUENZA E INCASTRI ALLINEATE AGLI ALTRI GIOCHI.
+   - Sequenza v2.0 e Incastri v1.0 erano gli unici due in cui
+     "risolto" non seguiva l'accuratezza dell'amico: la Sequenza
+     non poteva mai arrivare a 10/10 e Incastri non poteva mai
+     superare 60. Ora entrambe estraggono risolto = rnd() < accuratezza,
+     come Hurdles, Sky Streak, Brick Breaker, Fly Jet e Popped Bubbles
+     (Anna 85%, Giulia 65%, Marco 45%).
+   - Il resto (punti, dettaglio, extra) resta coerente con la regola
+     vera del gioco: Sequenza 10 serie / 2 vite / 80+20; Incastri
+     obiettivo 60 su 100 con 800 punti interni = 100.
+   - _simulaBlocchi non legge piu' BL_infoGiorno(seed).celleMedie.
+   ------------------------------------------------------------
    M5.5: INCASTRI SOSTITUISCE ANALOGIA + SEQUENZA v2.0.
    - Incastri (js/blocchi/blocchi.js): blocchi da incastrare su
      griglia 8x8, tre pezzi in riva, righe/colonne piene, 3 minuti,
      difficolta' media. Nuovo loader _caricaBlocchi() e nuova
-     _simulaBlocchi() che legge BL_infoGiorno(seed).celleMedie.
+     _simulaBlocchi().
    - Sequenza v2.0: 10 serie, tetto 3:00, VITE = 2 (un solo errore
-     tollerato). _simulaSequenza riscritta di conseguenza: stesso
-     modello del gioco (un errore perdona, il secondo chiude) e
-     punti 80 * corrette/10 + 10 a vita residua.
+     tollerato).
    - "analogia" e la sua cartella js/analogia/ sono fuori dal
      registro: il file si puo' eliminare.
    ------------------------------------------------------------
@@ -189,23 +199,43 @@ function _simulaSequenza(seed, amico){
     try { n = window.SQ_infoGiorno(seed).nDomande || 10; } catch(e) { n = 10; }
   }
   const acc=Math.max(0.05, Math.min(0.98, amico.accuratezza||0.6));
-  let corrette=0, errori=0, chiuso=false, i;
-  for(i=0;i<n;i++){
-    if(rnd()<acc) corrette++;
-    else { errori++; if(errori>1){ chiuso=true; break; } }   /* un solo errore tollerato */
+
+  /* M5.6: stesso modello degli altri cinque giochi: l'amico ce la fa
+     con probabilita' pari alla sua accuratezza (Anna 85%, Giulia 65%,
+     Marco 45%). Il dettaglio poi e' coerente con la regola vera:
+     10 serie, 3 minuti, due vite = un errore tollerato. */
+  const risolto = rnd() < acc;
+
+  let corrette, errori, vite, tempo, causa;
+  if(risolto){
+    errori = rnd() < 0.45 ? 1 : 0;          /* un errore non chiude: si finisce */
+    corrette = n;
+    vite = 2 - errori;
+    tempo = Math.round(50 + rnd()*70);      /* 50-120 s su un tetto di 180 */
+    causa = "";
+  }else if(rnd() < 0.35){                   /* tempo scaduto, qualche vita in mano */
+    errori = 1;
+    vite = 1;
+    corrette = Math.max(0, Math.min(n-1, Math.round(n*(0.40 + 0.45*rnd()))));
+    tempo = 180;
+    causa = S("g_seq_causa_tempo");
+  }else{                                    /* due errori: partita chiusa */
+    errori = 2;
+    vite = 0;
+    corrette = Math.max(0, Math.min(n-1, Math.round(n*rnd()*0.7)));
+    tempo = Math.round(30 + rnd()*100);
+    causa = S("g_seq_causa_vite");
   }
-  const vite=Math.max(0,2-errori);
-  const risolto=!chiuso && corrette>=n;
-  const punti=Math.max(0,Math.min(100, Math.round(corrette/n*80)+vite*10));
-  const tempo=Math.min(180, Math.round(30+corrette*12+rnd()*30));
+
+  const punti = Math.max(0, Math.min(100, Math.round(corrette/n*80) + vite*10));
+
   return {
-    risolto:risolto,
-    punti:punti,
-    dettaglio:risolto?S("g_seq_det_v",{n:n,t:tempo})
-                     :S("g_seq_det_m",{i:Math.min(corrette+1,n),n:n,c:corrette}),
+    risolto: risolto,
+    punti: punti,
+    dettaglio: risolto ? S("g_seq_det_v",{n:n,t:tempo})
+                       : S("g_seq_det_m",{i:Math.min(corrette+1,n),n:n,c:corrette}),
     extra:{ corrette:corrette, domande:n, vite:vite, tempo_s:tempo,
-            tentativi:corrette+errori, livello_max:3,
-            causa:risolto?"":S(chiuso?"g_seq_causa_vite":"g_seq_causa_tempo") }
+            tentativi:corrette+errori, livello_max:3, causa:causa }
   };
 }
 
@@ -219,26 +249,35 @@ function _caricaBlocchi(){
 function _simulaBlocchi(seed, amico){
   const rnd=_rng(seed+amico.id.length*104729+amico.id.charCodeAt(0)+137);
   const acc=Math.max(0.05, Math.min(0.98, amico.accuratezza||0.6));
-  let celleMedie=3.2;
-  if(typeof window.BL_infoGiorno==="function"){
-    try { celleMedie = window.BL_infoGiorno(seed).celleMedie || 3.2; } catch(e) { celleMedie=3.2; }
+
+  /* M5.6: come gli altri giochi: "ce la fa" = obiettivo raggiunto,
+     con probabilita' pari all'accuratezza dell'amico. */
+  const risolto = rnd() < acc;
+
+  let punti, punteggio, linee, pezzi, tempo, causa;
+  if(risolto){
+    punti = Math.round(60 + 40*rnd());      /* 60-100: obiettivo (60) raggiunto */
+    punteggio = Math.round(punti/100*800);  /* stessa scala del gioco: 800 = 100 */
+    linee = Math.max(1, Math.round(punteggio/45));
+    pezzi = Math.max(8, Math.round(punteggio/14));
+    tempo = 180;                            /* la partita arriva a fine timer */
+    causa = "";
+  }else{
+    punti = Math.round(rnd()*50);           /* sotto la soglia di 60 */
+    punteggio = Math.round(punti/100*800);
+    linee = Math.round(punteggio/45);
+    pezzi = Math.max(6, Math.round(punteggio/14));
+    if(rnd() < 0.65){ tempo = 180; causa = S("g_blo_causa_tempo"); }
+    else { tempo = Math.round(60 + rnd()*90); causa = S("g_blo_causa_blocco"); }
   }
-  const fattore=0.55+0.45*rnd();                       /* giornata buona o storta */
-  const su100=Math.round(acc*fattore*92 + celleMedie*2);
-  const punti=Math.max(0,Math.min(100,su100));
-  const punteggio=Math.round(punti/100*800);
-  const linee=Math.round(2+acc*fattore*18+rnd()*3);
-  const pezzi=Math.round(10+acc*fattore*38+rnd()*6);
-  const tempo=Math.min(180,Math.round(70+acc*90+rnd()*20));
-  const risolto=punti>=60;
+
   return {
-    risolto:risolto,
-    punti:punti,
-    dettaglio:S("g_blo_det",{l:linee,p:pezzi,s:punteggio}),
+    risolto: risolto,
+    punti: Math.max(0, Math.min(100, punti)),
+    dettaglio: S("g_blo_det",{l:linee,p:pezzi,s:punteggio}),
     extra:{ linee:linee, pezzi:pezzi,
-            combo_max:risolto?Math.max(2,Math.floor(rnd()*4)+1):1,
-            punteggio:punteggio, tempo_s:tempo,
-            causa:risolto?"":(rnd()<0.5?S("g_blo_causa_tempo"):S("g_blo_causa_blocco")) }
+            combo_max: risolto ? Math.max(2, 1 + Math.floor(rnd()*4)) : 1,
+            punteggio: punteggio, tempo_s: tempo, causa: causa }
   };
 }
 
