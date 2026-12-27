@@ -1,11 +1,28 @@
 "use strict";
 /* ============================================================
-   CallYourShot — M5.3.4 · Motore
+   CallYourShot — M5.3.5 · Motore
    ------------------------------------------------------------
    Responsabilità: seed del giorno, rotazione settimanale, profezie,
    responso, streak, share, Veggente della settimana, i18n, DEBUG.
    NON contiene logica di gioco (sta in giochi.js) né testi (sta in stringhe.js).
    Amici SIMULATI (deterministici sul seed del giorno) fino a M3.
+   ------------------------------------------------------------
+   M5.3.5: PROFILO DEGLI AMICI PER GIOCO + EFFETTI RIDOTTI NEL MOTORE.
+   - PROFILO PER GIOCO: ogni amico ha un'accuratezza diversa a seconda
+     del gioco (perGioco: { sequenza, blocchi, hurdles, skystreak,
+     brickbreaker, flyjet, poppedbubbles }). Le medie restano quelle
+     di sempre (Anna ~85%, Giulia ~65%, Marco ~49%), ma la predizione
+     non e' piu' la stessa per qualunque gioco: Anna metodica forte
+     su Sequenza e Incastri e piu' fragile su Hurdles e Fly Jet, Marco
+     impulsivo il contrario, Giulia imprevedibile (buona sui fisici,
+     piu' incerta sui ragionamenti). Se manca la voce per un gioco si
+     usa l'accuratezza base.
+     fineRun passa a simulaAmico una copia dell'amico con accuratezza
+     gia' risolta per il gioco del giorno: giochi.js non cambia.
+   - EFFETTI_RIDOTTI: il motore espone window.EFFETTI_RIDOTTI letto da
+     CYS_FX.livello() ("ridotto"/"spento") e da prefers-reduced-motion,
+     cosi' i giochi che lo consultano all'avvio si adeguano. Si
+     aggiorna se il sistema cambia preferenza durante la sessione.
    ------------------------------------------------------------
    M5.3.4: FLAG DI DEBUG PERSISTENTE DI SESSIONE.
    - ?debug=1 accende il debug E lo ricorda in sessionStorage: navigando
@@ -95,12 +112,53 @@ const DEBUG_ATTIVO=(function(){
   }catch(e){ return false; }
 })();
 
-/* --- Persone (livello sociale) --- */
+/* --- EFFETTI RIDOTTI (M5.3.5) ---
+   Il motore pubblica window.EFFETTI_RIDOTTI letto da CYS_FX.livello()
+   ("ridotto"/"spento") e da prefers-reduced-motion. I giochi che lo
+   consultano all'avvio (Sequenza, Incastri, briciola...) si adeguano.
+   Se il sistema cambia preferenza durante la sessione, il flag si
+   aggiorna: vale dal gioco successivo. */
+function _leggiEffettiRidotti(){
+  try{
+    if(window.CYS_FX && typeof CYS_FX.livello==="function" && CYS_FX.livello()!=="pieno") return true;
+  }catch(e){}
+  try{
+    if(typeof window.matchMedia==="function" &&
+       window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+  }catch(e){}
+  return false;
+}
+window.EFFETTI_RIDOTTI=_leggiEffettiRidotti();
+try{
+  const _mq=window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  if(_mq && _mq.addEventListener){
+    _mq.addEventListener("change", function(){ window.EFFETTI_RIDOTTI=_leggiEffettiRidotti(); });
+  }
+}catch(e){}
+
+/* --- Persone (livello sociale) ---
+   M5.3.5: ogni amico ha un profilo per gioco. La media delle sette voci
+   resta quella di sempre (Anna ~85%, Giulia ~65%, Marco ~49%); quello
+   che cambia e' su quale gioco ciascuno e' forte o fragile. "accuratezza"
+   resta la base (usata se perGioco non ha la voce del gioco del giorno). */
 const AMICI=[
-  {id:"marco",  nome:"Marco",  emoji:"🔴", accuratezza:0.45, notaChiave:"nota_marco"},
-  {id:"anna",   nome:"Anna",   emoji:"🟢", accuratezza:0.85, notaChiave:"nota_anna"},
-  {id:"giulia", nome:"Giulia", emoji:"🟡", accuratezza:0.65, notaChiave:"nota_giulia"}
+  {id:"marco",  nome:"Marco",  emoji:"🔴", accuratezza:0.45, notaChiave:"nota_marco",
+   perGioco:{sequenza:0.36, blocchi:0.40, hurdles:0.58, skystreak:0.55,
+             brickbreaker:0.48, flyjet:0.53, poppedbubbles:0.50}},
+  {id:"anna",   nome:"Anna",   emoji:"🟢", accuratezza:0.85, notaChiave:"nota_anna",
+   perGioco:{sequenza:0.91, blocchi:0.90, hurdles:0.72, skystreak:0.76,
+             brickbreaker:0.84, flyjet:0.74, poppedbubbles:0.88}},
+  {id:"giulia", nome:"Giulia", emoji:"🟡", accuratezza:0.65, notaChiave:"nota_giulia",
+   perGioco:{sequenza:0.60, blocchi:0.58, hurdles:0.72, skystreak:0.68,
+             brickbreaker:0.62, flyjet:0.70, poppedbubbles:0.62}}
 ];
+/* copia dell'amico con l'accuratezza risolta per il gioco indicato */
+function _amicoPerGioco(amico, idGioco){
+  let a=amico.accuratezza;
+  if(amico.perGioco && idGioco && amico.perGioco[idGioco]!=null) a=amico.perGioco[idGioco];
+  return {id:amico.id, nome:amico.nome, emoji:amico.emoji,
+          accuratezza:a, notaChiave:amico.notaChiave};
+}
 const PT_PROFEZIA=30;
 const BASE="cys_";
 
@@ -300,7 +358,8 @@ function fineRun(risultato){
   ST.puntiGioco=risultato.punti; ST.dettaglio=risultato.dettaglio;
   let pro=0; ST.verdetti=[];
   AMICI.forEach(function(f){
-    const res=g.simulaAmico(seedGiorno(),f);
+    /* M5.3.5: l'amico gioca con l'accuratezza del gioco del giorno */
+    const res=g.simulaAmico(seedGiorno(), _amicoPerGioco(f, g.id));
     const pred=ST.profezie[f.id];
     const ok=(pred==="si"&&res.risolto)||(pred==="no"&&!res.risolto);
     if(ok) pro+=PT_PROFEZIA;
@@ -436,7 +495,7 @@ function azzeraDebug(){
 }
 
 /* --- Avvio --- */
-console.info("[motore] M5.3.4 — debug "+(DEBUG_ATTIVO?"attivo":"spento"));
+console.info("[motore] M5.3.5 — debug "+(DEBUG_ATTIVO?"attivo":"spento")+" · effetti ridotti "+(window.EFFETTI_RIDOTTI?"sì":"no"));
 document.getElementById("titolo-app").addEventListener("click", registraTapTitolo);
 applicaStatiche();
 _blindaDebug();
