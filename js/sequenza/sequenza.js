@@ -1,27 +1,38 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/sequenza/sequenza.js
-   v2.0 — LA SEQUENZA (solo numeri · canvas 2D, seed deterministico)
+   v2.1 — LA SEQUENZA (numeri e figure · canvas 2D, seed deterministico)
    ----------------------------------------------------------------------------
-   NOVITA' v2.0:
-   - DIECI SERIE invece di sei: LIVELLI ha 10 voci
-     [1,1,2,2,2,3,3,3,3,3].
-   - TETTO TEMPO 3:00 (180 s) invece di 2:00.
-   - UN SOLO ERRORE TOLLERATO: VITE = 2 (due pip). Al primo errore si
-     perde un pip e si riprova la stessa serie; al secondo la partita
-     si chiude ("vite esaurite").
-   - PUNTI ritarati su 100: 80 dal numero di serie risolte + 10 per ogni
-     vita residua (max 20). Prima era 70 + 10 a vita, con 3 vite.
-   - INVARIATO: generatore numerico, intro, HUD via CYS_HUD, timer che
-     parte al primo tocco, suoni ed effetti da js/audio.js e js/effetti.js.
+   NOVITA' v2.1:
+   - FIGURE DI NUOVO IN GIOCO, IN MIX CON I NUMERI: su 10 serie del giorno,
+     quattro sono a figure (posizioni scelte dal seed tra la 2a e la 10a,
+     mai la prima) e sei numeriche. Livello della posizione = difficolta'
+     della famiglia, come per i numeri.
+   - QUATTRO FAMIGLIE DI FIGURE, tutte con al massimo 6 lati / 4 fette:
+       fig_rot   la stessa figura gira di 45° a ogni passo (3-6 lati)
+       fig_alt   due forme si alternano (3-6 lati)
+       fig_lati  le forme si ripetono in ciclo di quattro (3,4,5,6 / 6,5,4,3)
+       fig_fraz  la torta ripete in ciclo 2,3,4,5 fette (mai 6 o piu')
+     I distrattori sono figure dello stesso tipo: stessa forma con rotazione
+     sbagliata (fig_rot) o altro numero di lati/fette, mai oltre 6.
+   - DISEGNO: poligoni regolari generati (3-6 lati) con il vertice 0
+     evidenziato (cosi' la rotazione si legge), torte a fette con riempimento
+     alternato. Le figure compaiono in tessera, opzioni e tessera in volo.
+   - Il poligono e' disegnato da un solo ciclo: oltre i 6 lati non se ne
+     generano, come richiesto (su smartphone i lati in piu' non si leggono).
+   - INVARIATI: 10 serie, VITE 2, TETTO_TEMPO_S 180, punteggi 80 + 10·vite,
+     HUD CYS_HUD, suoni, effetti, seed deterministico.
    ----------------------------------------------------------------------------
    Da aggiornare in stringhe.js (IT/EN/ES):
-     g_seq_meta   "10 serie · 1 errore · 3 minuti"
-     g_seq_desc   il testo con "Tre colpi: 100, 70, 50" non vale piu'
+     g_seq_intro_tit2  "DI NUMERI" -> "DI NUMERI E FIGURE" (e equivalenti)
+     g_seq_desc        il testo con "Tre colpi: 100, 70, 50" -> 10 serie tra
+                       numeri e figure
+     Le chiavi g_seq_reg_rot / _forma / _fraz / _lati esistono gia'.
    ----------------------------------------------------------------------------
    Contratto (invariato):
      window.avviaSequenza(seed, fine [, contenitore])
      window.SQ_infoGiorno(seed) -> { nDomande, livelli, famiglie, tipi }
+       tipi: "num" | "fig" per ogni voce
    ============================================================================ */
 (function () {
 
@@ -30,7 +41,9 @@
     NUM_DOMANDE: 10,
     VITE: 2,                    /* v2.0: un solo errore tollerato */
     TETTO_TEMPO_S: 180,         /* v2.0: 3 minuti */
-    LIVELLI: [1, 1, 2, 2, 2, 3, 3, 3, 3, 3]
+    LIVELLI: [1, 1, 2, 2, 2, 3, 3, 3, 3, 3],
+    FIGURE_AL_GIORNO: 4,        /* v2.1: quante serie a figure nel piano */
+    MAX_LATI: 6                 /* v2.1: mai oltre 6 lati (smartphone) */
   };
 
   /* ------------------------------ utilita' ------------------------------- */
@@ -63,7 +76,7 @@
     g_seq_hud_punti: "punti",
     g_seq_hud_tempo: "tempo",
     g_seq_nome: "La Sequenza",
-    g_seq_intro_tit2: "DI NUMERI",
+    g_seq_intro_tit2: "DI NUMERI E FIGURE",
     g_seq_intro1: "Guarda la serie.",
     g_seq_intro2: "Trova la regola che la lega.",
     g_seq_intro3: "Scegli cosa viene dopo.",
@@ -88,7 +101,12 @@
     g_seq_reg_cubi: "cubi",
     g_seq_reg_diff: "differenza +1 a ogni passo",
     g_seq_reg_intrecciata: "due serie alternate (+{p} e +{q})",
-    g_seq_reg_primi: "numeri primi"
+    g_seq_reg_primi: "numeri primi",
+    /* figure (v2.1) */
+    g_seq_reg_rot: "gira di {d}° a ogni passo",
+    g_seq_reg_forma: "le forme si ripetono in ciclo",
+    g_seq_reg_lati: "un lato in più a ogni passo",
+    g_seq_reg_fraz: "una fetta in più a ogni passo"
   };
 
   function _S(chiave, params) {
@@ -114,6 +132,12 @@
 
   function _regola(it) {
     if (!it) return "";
+    if (it.tipo === "fig") {
+      if (it.famiglia === "fig_rot") return _S("g_seq_reg_rot", { d: it.passo || 45 });
+      if (it.famiglia === "fig_fraz") return _S("g_seq_reg_fraz");
+      if (it.famiglia === "fig_lati") return _S("g_seq_reg_lati");
+      return _S("g_seq_reg_forma");
+    }
     if (it.famiglia === "quadrati") {
       return it.regola === "cubi" ? _S("g_seq_reg_cubi") : _S("g_seq_reg_quadrati");
     }
@@ -330,12 +354,132 @@
              opzioni: _mischia([a + d * 5, a + d * 6, a + d * 4, a + d * 5 + 1], r) };
   }
 
-  /* PIANO DEL GIORNO — v2.0: dieci serie numeriche */
+  /* =========================================================================
+     GENERATORE DI FIGURE (v2.1)
+     Una figura e' un oggetto puro: { fig:true, lati, rot, fraz }
+       - lati  3..6 (mai piu' di 6: su smartphone i lati in piu' non si vedono)
+       - rot   gradi di rotazione (0..315, passo 45)
+       - fraz  numero di fette della torta (0 = non e' una torta)
+     ========================================================================= */
+
+  function _fig(lati, rot, fraz) {
+    var L = lati || 4;
+    if (L > SQ_CONFIG.MAX_LATI) L = SQ_CONFIG.MAX_LATI;
+    return { fig: true, lati: L, rot: ((rot || 0) % 360 + 360) % 360, fraz: fraz || 0 };
+  }
+  function _figChiave(f) { return f.lati + "|" + f.fraz + "|" + Math.round(f.rot); }
+
+  var FIG_FAMIGLIE = [
+    /* rotazione: la stessa figure gira di 45° a ogni passo */
+    { id: "fig_rot", liv: 1, gen: function (r, liv) {
+      var lati = (liv >= 3) ? _intero(r, 3, 6)
+               : (liv === 2 ? _intero(r, 4, 6)
+                            : (r() < 0.5 ? 3 : 4));
+      var r0 = _intero(r, 0, 7) * 45;
+      var t = [], i;
+      for (i = 0; i < 5; i++) t.push(_fig(lati, r0 + 45 * i, 0));
+      var ris = _fig(lati, r0 + 45 * 5, 0);
+      var offs = _mischia([45, -45, 180], r);
+      var dis = [], visti = {};
+      visti[_figChiave(ris)] = true;
+      for (i = 0; i < offs.length; i++) {
+        var f2 = _fig(lati, ris.rot + offs[i], 0);
+        if (!visti[_figChiave(f2)]) { visti[_figChiave(f2)] = true; dis.push(f2); }
+      }
+      var g = 90;
+      while (dis.length < 3) {
+        var f3 = _fig(lati, ris.rot + g, 0);
+        if (!visti[_figChiave(f3)]) { visti[_figChiave(f3)] = true; dis.push(f3); }
+        g += 45;
+      }
+      return { termini: t, risposta: ris, passo: 45, regola: "rot 45", distr: dis };
+    }},
+
+    /* alternanza: due forme si danno il cambio */
+    { id: "fig_alt", liv: 1, gen: function (r, liv) {
+      var a = _intero(r, 3, 6), b = _intero(r, 3, 6), i;
+      while (b === a) b = _intero(r, 3, 6);
+      var t = [];
+      for (i = 0; i < 5; i++) t.push(_fig(i % 2 === 0 ? a : b, 0, 0));
+      var ris = _fig(b, 0, 0);
+      var altri = [], n;
+      for (n = 3; n <= 6; n++) if (n !== b) altri.push(_fig(n, 0, 0));
+      return { termini: t, risposta: ris, passo: 1, regola: "alt", distr: _mischia(altri, r) };
+    }},
+
+    /* ciclo di lati: 3,4,5,6 (o all'incontrario), poi si riparte da capo */
+    { id: "fig_lati", liv: 2, gen: function (r, liv) {
+      var su = r() < 0.5;
+      var ciclo = su ? [3, 4, 5, 6] : [6, 5, 4, 3];
+      var s0 = _intero(r, 0, 3);
+      var t = [], i;
+      for (i = 0; i < 5; i++) t.push(_fig(ciclo[(s0 + i) % 4], 0, 0));
+      var risN = ciclo[(s0 + 5) % 4];
+      var ris = _fig(risN, 0, 0);
+      var altri = [], n;
+      for (n = 3; n <= 6; n++) if (n !== risN) altri.push(_fig(n, 0, 0));
+      return { termini: t, risposta: ris, passo: 1, regola: "ciclo lati", distr: _mischia(altri, r) };
+    }},
+
+    /* torta: il numero di fette ripete in ciclo 2,3,4,5 (mai oltre 5) */
+    { id: "fig_fraz", liv: 3, gen: function (r, liv) {
+      var su = r() < 0.5;
+      var ciclo = su ? [2, 3, 4, 5] : [5, 4, 3, 2];
+      var s0 = _intero(r, 0, 3);
+      var t = [], i;
+      for (i = 0; i < 5; i++) t.push(_fig(0, 0, ciclo[(s0 + i) % 4]));
+      var risN = ciclo[(s0 + 5) % 4];
+      var ris = _fig(0, 0, risN);
+      var altri = [], n;
+      for (n = 2; n <= 5; n++) if (n !== risN) altri.push(_fig(0, 0, n));
+      return { termini: t, risposta: ris, passo: 1, regola: "ciclo fette", distr: _mischia(altri, r) };
+    }}
+  ];
+
+  function _scegliFamigliaFig(r, liv) {
+    var cand = [], i;
+    for (i = 0; i < FIG_FAMIGLIE.length; i++) {
+      if (FIG_FAMIGLIE[i].liv <= liv) cand.push(FIG_FAMIGLIE[i]);
+    }
+    return cand[Math.floor(r() * cand.length)];
+  }
+
+  function _generaItemFig(r, liv) {
+    var fam = _scegliFamigliaFig(r, liv);
+    var it = fam.gen(r, liv);
+    it.famiglia = fam.id;
+    it.tipo = "fig";
+    it.opzioni = _mischia([it.risposta].concat(it.distr), r);
+    delete it.distr;
+    return it;
+  }
+
+  function _uguale(a, b) {
+    if (a === b) return true;
+    if (a && b && a.fig && b.fig) return _figChiave(a) === _figChiave(b);
+    return false;
+  }
+
+  /* PIANO DEL GIORNO — v2.1: dieci serie, sei numeriche e quattro a figure.
+     Le posizioni delle figure sono scelte dal seed tra la 2a e la 10a:
+     la prima serie resta sempre numerica (rientro morbido). */
   function _generaGiorno(seed) {
     var r = _mulberry32(((seed >>> 0) ^ 0xA5A5A5A5) >>> 0);
-    var out = [], i;
-    for (i = 0; i < SQ_CONFIG.LIVELLI.length; i++) {
-      out.push(_generaItem(r, SQ_CONFIG.LIVELLI[i]));
+    var n = SQ_CONFIG.LIVELLI.length;
+    var indici = [], i;
+    for (i = 1; i < n; i++) indici.push(i);
+    for (i = indici.length - 1; i > 0; i--) {
+      var j = Math.floor(r() * (i + 1));
+      var tt = indici[i]; indici[i] = indici[j]; indici[j] = tt;
+    }
+    var posFig = {};
+    var nFig = Math.min(SQ_CONFIG.FIGURE_AL_GIORNO, indici.length);
+    for (i = 0; i < nFig; i++) posFig[indici[i]] = true;
+
+    var out = [];
+    for (i = 0; i < n; i++) {
+      if (posFig[i]) out.push(_generaItemFig(r, SQ_CONFIG.LIVELLI[i]));
+      else out.push(_generaItem(r, SQ_CONFIG.LIVELLI[i]));
     }
     return out;
   }
@@ -344,7 +488,7 @@
   window.SQ_infoGiorno = function (seed) {
     var dom = _generaGiorno((seed >>> 0));
     var fam = [], tipi = [], i;
-    for (i = 0; i < dom.length; i++) { fam.push(dom[i].famiglia); tipi.push("num"); }
+    for (i = 0; i < dom.length; i++) { fam.push(dom[i].famiglia); tipi.push(dom[i].tipo); }
     return { nDomande: dom.length, livelli: SQ_CONFIG.LIVELLI.slice(),
              famiglie: fam, tipi: tipi };
   };
@@ -468,6 +612,55 @@
       ctx.closePath();
     }
 
+    /* ---------------------- figure (v2.1) ------------------------------- */
+    /* Disegna una figura: poligono regolare (3-6 lati, ruotato, con il
+       vertice 0 evidenziato per leggere la rotazione) oppure torta a fette.
+       Il contorno non supera mai i 6 lati; fette da 2 a 5. */
+    function _disegnaFigura(cx, cy, R, f, colore, spessore) {
+      ctx.save();
+      ctx.strokeStyle = colore;
+      ctx.fillStyle = colore;
+      ctx.lineWidth = Math.max(1.6, spessore || 2.4);
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+
+      if (f.fraz > 0) {
+        var n = Math.max(2, Math.min(5, f.fraz));
+        for (var i = 0; i < n; i++) {
+          var a0 = -Math.PI / 2 + i * Math.PI * 2 / n;
+          var a1 = a0 + Math.PI * 2 / n;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, R, a0, a1);
+          ctx.closePath();
+          if (i % 2 === 0) { ctx.globalAlpha = 0.26; ctx.fill(); ctx.globalAlpha = 1; }
+          ctx.stroke();
+        }
+      } else {
+        var nL = Math.max(3, Math.min(SQ_CONFIG.MAX_LATI, f.lati || 4));
+        var rot = (f.rot || 0) * Math.PI / 180;
+        ctx.beginPath();
+        for (var k = 0; k < nL; k++) {
+          var ang = -Math.PI / 2 + rot + k * Math.PI * 2 / nL;
+          var px = cx + Math.cos(ang) * R;
+          var py = cy + Math.sin(ang) * R;
+          if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.globalAlpha = 0.14;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.stroke();
+        /* vertice di partenza marcato: la rotazione della forma si legge */
+        var ax = cx + Math.cos(-Math.PI / 2 + rot) * R;
+        var ay = cy + Math.sin(-Math.PI / 2 + rot) * R;
+        ctx.beginPath();
+        ctx.arc(ax, ay, Math.max(2.6, R * 0.16), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     /* --------------------------- tessere --------------------------------- */
     function _tessera(x, y, w, h, valore, stato, scala) {
       var r = 10;
@@ -539,15 +732,21 @@
       ctx.lineWidth = 1.5;
       _rr(x + 1, y + 1, w - 2, h - 2, r); ctx.stroke();
 
-      /* contenuto: solo cifre */
-      ctx.fillStyle = (stato === "accesa" || stato === "giusta") ? "#FFFDF5"
-                    : (stato === "spenta" ? "rgba(90,80,60,0.55)" : "#1E2233");
-      var lung = String(valore).length;
-      var base = lung >= 5 ? 16 : (lung === 4 ? 20 : (lung === 3 ? 26 : 31));
-      ctx.font = "bold " + Math.round(base * sc) + "px " + font;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(valore), x + w / 2, y + h / 2 + 1);
+      /* contenuto: cifra oppure figura */
+      if (valore && valore.fig) {
+        var colF = (stato === "accesa" || stato === "giusta") ? "#FFFDF5"
+                 : (stato === "spenta" ? "rgba(90,80,60,0.55)" : "#2b39a0");
+        _disegnaFigura(x + w / 2, y + h / 2 + 1, Math.min(w, h) * 0.30 * sc, valore, colF, 2.4 * sc);
+      } else {
+        ctx.fillStyle = (stato === "accesa" || stato === "giusta") ? "#FFFDF5"
+                      : (stato === "spenta" ? "rgba(90,80,60,0.55)" : "#1E2233");
+        var lung = String(valore).length;
+        var base = lung >= 5 ? 16 : (lung === 4 ? 20 : (lung === 3 ? 26 : 31));
+        ctx.font = "bold " + Math.round(base * sc) + "px " + font;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(valore), x + w / 2, y + h / 2 + 1);
+      }
       ctx.restore();
     }
 
@@ -598,12 +797,18 @@
       ctx.lineWidth = 1.5;
       _rr(z.x + 1, z.y + 1, z.w - 2, z.h - 2, r); ctx.stroke();
 
-      ctx.fillStyle = (stato === "giusta" || stato === "sbagliata") ? "#FFFDF5"
-                    : (stato === "spenta" ? "rgba(90,80,60,0.5)" : "#1E2233");
-      ctx.font = "bold 32px " + font;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(valore), z.x + z.w / 2, z.y + z.h / 2 + 2);
+      if (valore && valore.fig) {
+        var colO = (stato === "giusta" || stato === "sbagliata") ? "#FFFDF5"
+                 : (stato === "spenta" ? "rgba(90,80,60,0.5)" : "#2b39a0");
+        _disegnaFigura(z.x + z.w / 2, z.y + z.h / 2 + 1, Math.min(z.w, z.h) * 0.30, valore, colO, 2.6);
+      } else {
+        ctx.fillStyle = (stato === "giusta" || stato === "sbagliata") ? "#FFFDF5"
+                      : (stato === "spenta" ? "rgba(90,80,60,0.5)" : "#1E2233");
+        ctx.font = "bold 32px " + font;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(valore), z.x + z.w / 2, z.y + z.h / 2 + 2);
+      }
 
       if (stato === "sbagliata") {
         ctx.strokeStyle = "rgba(255,255,255,0.95)";
@@ -737,11 +942,15 @@
         ctx.scale(sc, sc);
         ctx.fillStyle = "rgba(59,76,202,0.95)";
         _rr(-TILE_W / 2, -TILE_H / 2, TILE_W, TILE_H, 10); ctx.fill();
-        ctx.fillStyle = "#FFFDF5";
-        ctx.font = "bold 27px " + font;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(v.valore), 0, 1);
+        if (v.valore && v.valore.fig) {
+          _disegnaFigura(0, 1, TILE_W * 0.30, v.valore, "#FFFDF5", 2.4);
+        } else {
+          ctx.fillStyle = "#FFFDF5";
+          ctx.font = "bold 27px " + font;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(v.valore), 0, 1);
+        }
         ctx.restore();
       }
     }
@@ -895,7 +1104,7 @@
       S.scelto = i;
       _suono("colpo");
 
-      if (valore === it.risposta) {
+      if (_uguale(valore, it.risposta)) {
         S.fase = "ok";
         S.tAnim = 0;
         S.cascata = -1;
