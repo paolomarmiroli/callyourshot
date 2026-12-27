@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — giochi.js (M5.6)
+   CallYourShot — giochi.js (M5.7)
    ------------------------------------------------------------
    CONTRATTO DI GIOCO: ogni voce rispetta questa forma.
      id                 : interno, stabile per sempre
@@ -9,6 +9,13 @@
      simulaAmico(seed, amico) -> { risolto, punti, dettaglio, extra? }
    Giochi VERI: sequenza, blocchi, hurdles, skystreak,
      brickbreaker, flyjet, poppedbubbles. Nessuno stub.
+   ------------------------------------------------------------
+   M5.7: CARICAMENTO GENERICO.
+   - Le sei voci che mostrano l'attesa ("attesa") non usano piu'
+     g_st_caricamento ("🚀 Decollo in corso…", nato per Sky Streak):
+     ora c'e' g_caricamento ("Caricamento…" / "Loading…" /
+     "Cargando…"), valida per qualunque gioco (gioco_errore resta
+     per gli errori di caricamento).
    ------------------------------------------------------------
    M5.6: SIMULAZIONI SEQUENZA E INCASTRI ALLINEATE AGLI ALTRI GIOCHI.
    - Sequenza v2.0 e Incastri v1.0 erano gli unici due in cui
@@ -42,17 +49,6 @@
    - _simulaBrickBreaker legge sempre il muro vero del giorno
      (BB_infoMuro(seed)) quando l'hook c'e'.
    ------------------------------------------------------------
-   M5.4.4: SEQUENZA e ANALOGIA DIVENTANO GIOCHI VERI.
-   - Sequenza (js/sequenza/sequenza.js): generatore dal seed, 9 famiglie
-     di regole, 6 domande, 3 vite. Espone SQ_infoGiorno(seed) ->
-     { nDomande, livelli, famiglie }.
-   - Analogia (js/analogia/analogia.js): banca strutturata per relazione,
-     6 domande, 3 vite. Espone AN_infoGiorno(seed) ->
-     { nDomande, livelli, relazioni }. (Rimosso in M5.5.)
-   - _simulaSequenza / _simulaAnalogia usano quei dati veri del giorno
-     (come gia' per Brick Breaker, Fly Jet, Popped Bubbles) e ripiegano
-     su una stima se l'hook non c'e'.
-   ------------------------------------------------------------
    M5.4.3: SKY STREAK v2.0 — CANVAS 2D, NIENTE PHASER.
    - _caricaSkyStreak non carica piu' js/skystreak/phaser.min.js
      (il file si puo' eliminare dal progetto).
@@ -69,9 +65,6 @@
    Se window.H2_AUDIO (alias di CYS_AUDIO) non esiste quando si
    apre un gioco, il loader carica js/audio.js prima del gioco.
    Caricato una volta sola: il secondo gioco lo trova gia' in memoria.
-   ------------------------------------------------------------
-   M5.4.1: i loader non tentano piu' di caricare il vecchio
-   js/hurdles/audio.js (rimosso: l'audio e' unico in js/audio.js).
    ------------------------------------------------------------
    M5.4: SIMULAZIONI SUI DATI VERI DEL CAMPO DEL GIORNO.
    brickbreaker, flyjet e poppedbubbles leggono i dati veri del
@@ -127,10 +120,9 @@ function _caricaScript(src){
 }
 
 /* ---------- AUDIO GARANTITO (M5.4.2) ----------
-   Se il modulo audio non e' in pagina (index.html senza <script src="js/audio.js">,
-   o con il vecchio percorso js/hurdles/audio.js ora rimosso) lo carica qui,
-   una volta sola, prima di montare il gioco. Senza questo i giochi restavano
-   muti in silenzio, perche' tutte le chiamate audio sono protette da guardia. */
+   Se il modulo audio non e' in pagina lo carica qui, una volta sola,
+   prima di montare il gioco. Senza questo i giochi restavano muti in
+   silenzio, perche' tutte le chiamate audio sono protette da guardia. */
 let _audioPromessa = null;
 function _assicuraAudio(){
   if (window.CYS_AUDIO || window.H2_AUDIO) return Promise.resolve();
@@ -142,6 +134,15 @@ function _assicuraAudio(){
       });
   }
   return _audioPromessa;
+}
+
+/* ---------- attesa generica (M5.7: g_caricamento) ---------- */
+function _attesa(contenitore){
+  const d=document.createElement("div");
+  d.className="stub";
+  d.textContent=S("g_caricamento");
+  contenitore.appendChild(d);
+  return d;
 }
 
 /* ---------- Caricamento di Sky Streak on demand (v2.0: canvas 2D) ----------
@@ -433,17 +434,15 @@ const REGISTRO_GIOCHI = [
       contenitore.innerHTML="";
       contenitore.style.padding="0";
       contenitore.style.height="auto";
-      const attesa=document.createElement("div"); attesa.className="stub";
-      attesa.textContent=S("g_st_caricamento");
-      contenitore.appendChild(attesa);
+      const attesa=_attesa(contenitore);
       _caricaSequenza().then(function(){
         if(typeof window.avviaSequenza==="function"){
           window.avviaSequenza(seed, fine, contenitore);
         }else{
-          attesa.textContent="[Sequenza] avviaSequenza non trovata: verificare js/sequenza/sequenza.js";
+          attesa.textContent=S("gioco_errore")+" avviaSequenza non trovata (js/sequenza/sequenza.js)";
         }
       }).catch(function(e){
-        attesa.textContent="[Sequenza] errore di caricamento: "+e.message;
+        attesa.textContent=S("gioco_errore")+" "+e.message;
       });
     },
     simulaAmico:function(seed, amico){ return _simulaSequenza(seed, amico); }
@@ -456,17 +455,15 @@ const REGISTRO_GIOCHI = [
       contenitore.innerHTML="";
       contenitore.style.padding="0";
       contenitore.style.height="auto";
-      const attesa=document.createElement("div"); attesa.className="stub";
-      attesa.textContent=S("g_st_caricamento");
-      contenitore.appendChild(attesa);
+      const attesa=_attesa(contenitore);
       _caricaBlocchi().then(function(){
         if(typeof window.avviaBlocchi==="function"){
           window.avviaBlocchi(seed, fine, contenitore);
         }else{
-          attesa.textContent="[Incastri] avviaBlocchi non trovata: verificare js/blocchi/blocchi.js";
+          attesa.textContent=S("gioco_errore")+" avviaBlocchi non trovata (js/blocchi/blocchi.js)";
         }
       }).catch(function(e){
-        attesa.textContent="[Incastri] errore di caricamento: "+e.message;
+        attesa.textContent=S("gioco_errore")+" "+e.message;
       });
     },
     simulaAmico:function(seed, amico){ return _simulaBlocchi(seed, amico); }
@@ -481,12 +478,15 @@ const REGISTRO_GIOCHI = [
       const alt=Math.round(Math.min(largh*rapporto, window.innerHeight*0.6));
       contenitore.style.height=alt+"px";
       contenitore.style.padding="0";
+      const attesa=_attesa(contenitore);
       _caricaHurdles().then(function(){
         if (typeof window.avviaHurdles === "function") {
           window.avviaHurdles(seed, fine, contenitore);
         } else {
-          throw new Error("[Hurdles] avviaHurdles non trovato");
+          attesa.textContent=S("gioco_errore")+" avviaHurdles non trovata (js/hurdles/hurdles.js)";
         }
+      }).catch(function(e){
+        attesa.textContent=S("gioco_errore")+" "+e.message;
       });
     },
     simulaAmico:function(seed, amico){ return _simulaHurdles(seed, amico); }
@@ -498,17 +498,15 @@ const REGISTRO_GIOCHI = [
     monta:function(contenitore, seed, fine){
       contenitore.innerHTML="";
       contenitore.style.padding="0";
-      const attesa=document.createElement("div"); attesa.className="stub";
-      attesa.textContent=S("g_st_caricamento");
-      contenitore.appendChild(attesa);
+      const attesa=_attesa(contenitore);
       _caricaFlyJet().then(function(){
         if(typeof window.avviaFlyJet==="function"){
           window.avviaFlyJet(seed, fine, contenitore);
         }else{
-          attesa.textContent="[Fly Jet] avviaFlyJet non trovata: verificare js/flyjet/flyjet.js";
+          attesa.textContent=S("gioco_errore")+" avviaFlyJet non trovata (js/flyjet/flyjet.js)";
         }
       }).catch(function(e){
-        attesa.textContent="[Fly Jet] errore di caricamento: "+e.message;
+        attesa.textContent=S("gioco_errore")+" "+e.message;
       });
     },
     simulaAmico:function(seed, amico){ return _simulaFlyJet(seed, amico); }
@@ -520,17 +518,15 @@ const REGISTRO_GIOCHI = [
     monta:function(contenitore, seed, fine){
       contenitore.innerHTML="";
       contenitore.style.padding="0";
-      const attesa=document.createElement("div"); attesa.className="stub";
-      attesa.textContent=S("g_st_caricamento");
-      contenitore.appendChild(attesa);
+      const attesa=_attesa(contenitore);
       _caricaPoppedBubbles().then(function(){
         if(typeof window.avviaPoppedBubbles==="function"){
           window.avviaPoppedBubbles(seed, fine, contenitore);
         }else{
-          attesa.textContent="[Popped Bubbles] avviaPoppedBubbles non trovata: verificare js/poppedbubbles/poppedbubbles.js";
+          attesa.textContent=S("gioco_errore")+" avviaPoppedBubbles non trovata (js/poppedbubbles/poppedbubbles.js)";
         }
       }).catch(function(e){
-        attesa.textContent="[Popped Bubbles] errore di caricamento: "+e.message;
+        attesa.textContent=S("gioco_errore")+" "+e.message;
       });
     },
     simulaAmico:function(seed, amico){ return _simulaPoppedBubbles(seed, amico); }
@@ -542,17 +538,15 @@ const REGISTRO_GIOCHI = [
     monta:function(contenitore, seed, fine){
       contenitore.innerHTML="";
       contenitore.style.padding="0";
-      const attesa=document.createElement("div"); attesa.className="stub";
-      attesa.textContent=S("g_st_caricamento");
-      contenitore.appendChild(attesa);
+      const attesa=_attesa(contenitore);
       _caricaBrickBreaker().then(function(){
         if(typeof window.avviaBrickBreaker==="function"){
           window.avviaBrickBreaker(seed, fine, contenitore);
         }else{
-          attesa.textContent="[Brick Breaker] avviaBrickBreaker non trovata: verificare js/brickbreaker/brickbreaker.js";
+          attesa.textContent=S("gioco_errore")+" avviaBrickBreaker non trovata (js/brickbreaker/brickbreaker.js)";
         }
       }).catch(function(e){
-        attesa.textContent="[Brick Breaker] errore di caricamento: "+e.message;
+        attesa.textContent=S("gioco_errore")+" "+e.message;
       });
     },
     simulaAmico:function(seed, amico){ return _simulaBrickBreaker(seed, amico); }
@@ -565,17 +559,15 @@ const REGISTRO_GIOCHI = [
       contenitore.innerHTML="";
       contenitore.style.padding="0";
       contenitore.style.height="auto";
-      const attesa=document.createElement("div"); attesa.className="stub";
-      attesa.textContent=S("g_st_caricamento");
-      contenitore.appendChild(attesa);
+      const attesa=_attesa(contenitore);
       _caricaSkyStreak().then(function(){
         if(typeof window.avviaSkyStreak==="function"){
           window.avviaSkyStreak(seed, fine, contenitore);
         }else{
-          attesa.textContent="[Sky Streak] avviaSkyStreak non trovato: verificare js/skystreak/skystreak.js";
+          attesa.textContent=S("gioco_errore")+" avviaSkyStreak non trovato (js/skystreak/skystreak.js)";
         }
       }).catch(function(e){
-        attesa.textContent="[Sky Streak] errore di caricamento: "+e.message;
+        attesa.textContent=S("gioco_errore")+" "+e.message;
       });
     },
     simulaAmico:function(seed, amico){ return _simulaSkyStreak(seed, amico); }
