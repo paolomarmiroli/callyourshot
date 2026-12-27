@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — stringhe.js (M5.6)
+   CallYourShot — stringhe.js (M5.7)
    ------------------------------------------------------------
    Strategia: IT completo; EN e ES completi per le schermate
    dell'app e dei giochi. Fallback: chiave mancante nella lingua
@@ -8,6 +8,13 @@
    senza testo.
    Vietato scrivere testo visibile nei file giochi.js/motore.js:
    tutto passa da S("chiave") con {variabili} per i valori dinamici.
+   ------------------------------------------------------------
+   M5.7: CARICAMENTO GENERICO.
+   - Nuova chiave g_caricamento ("Caricamento…" / "Loading…" /
+     "Cargando…") usata da giochi.js M5.7 per l'attesa di ogni
+     gioco. g_st_caricamento ("🚀 Decollo in corso…") resta nel
+     file ma non e' piu' richiamata: si puo' togliere in un
+     secondo momento.
    ------------------------------------------------------------
    M5.6: ALLENAMENTO — DUE RUN PER GIOCO AL GIORNO.
    - g_all_finiti: "Hai fatto i 3 allenamenti" -> "Hai fatto i 2
@@ -83,6 +90,7 @@ const STRINGHE = {
     btn_sigilla: "Sigilla le profezie e gioca",
     gioco_sotto: "Uno schema, tre colpi: chiudilo al primo per fare 100 punti.",
     gioco_errore: "Gioco non caricato:",
+    g_caricamento: "Caricamento…",
     badge_settimana: "Gioco della settimana: {g}",
     responso_titolo: "📜 Il responso",
     lbl_pt_gioco: "Punti gioco",
@@ -288,6 +296,7 @@ const STRINGHE = {
     btn_sigilla: "Seal the prophecies and play",
     gioco_sotto: "One set, three shots: close it on the first for 100 points.",
     gioco_errore: "Game not loaded:",
+    g_caricamento: "Loading…",
     badge_settimana: "Game of the week: {g}",
     responso_titolo: "📜 The verdict",
     lbl_pt_gioco: "Game points",
@@ -493,6 +502,7 @@ const STRINGHE = {
     btn_sigilla: "Sellar las profecías y jugar",
     gioco_sotto: "Un esquema, tres tiros: ciérralo al primero para hacer 100 puntos.",
     gioco_errore: "Juego no cargado:",
+    g_caricamento: "Cargando…",
     badge_settimana: "Juego de la semana: {g}",
     responso_titolo: "📜 El veredicto",
     lbl_pt_gioco: "Puntos juego",
