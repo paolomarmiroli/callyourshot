@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   CallYourShot — stringhe.js (M5.7)
+   CallYourShot — stringhe.js (M5.8)
    ------------------------------------------------------------
    Strategia: IT completo; EN e ES completi per le schermate
    dell'app e dei giochi. Fallback: chiave mancante nella lingua
@@ -8,6 +8,19 @@
    senza testo.
    Vietato scrivere testo visibile nei file giochi.js/motore.js:
    tutto passa da S("chiave") con {variabili} per i valori dinamici.
+   ------------------------------------------------------------
+   M5.8: SEQUENZA v2.1 — NUMERI E FIGURE (in tre lingue).
+   - g_seq_intro_tit2: "DI NUMERI" -> "DI NUMERI E FIGURE"
+     (IT / EN / ES).
+   - g_seq_desc: ora parla di serie tra numeri e figure.
+   - Riattivate le chiavi della regola delle figure usate da
+     sequenza.js v2.1:
+       fig_rot  -> g_seq_reg_rot   ("gira di {d}° a ogni passo")
+       fig_alt  -> g_seq_reg_forma ("due forme si alternano")
+       fig_lati -> g_seq_reg_lati  ("i lati in ciclo, al massimo 6")
+       fig_fraz -> g_seq_reg_fraz  ("le fette in ciclo, da 2 a 5")
+     Restano inattive: g_seq_reg_punti, _quad, _slot, _prog.
+   - g_seq_meta invariata: "10 serie · 1 errore · 3 minuti".
    ------------------------------------------------------------
    M5.7: CARICAMENTO GENERICO.
    - Nuova chiave g_caricamento ("Caricamento…" / "Loading…" /
@@ -35,31 +48,13 @@
      le usa piu': si possono togliere in un secondo momento
      (prima REL_CHIAVI e SR() in fondo, poi le chiavi).
    ------------------------------------------------------------
-   M5.4.9:
-   - nuova chiave btn_home ("Torna alla home" / "Back to home" /
-     "Volver al inicio") per il pulsante in fondo al responso (M5.3.3).
-   M5.4.8:
-   - SEQUENZA v1.4 (solo numeri):
-       g_seq_intro_tit2  "DI NUMERI E FIGURE" -> "DI NUMERI" (IT/EN/ES)
-       g_seq_desc        tolto "numeri o figure"
-       nuova chiave      g_seq_hud_punti ("punti"/"points"/"puntos")
-       restano inattive: g_seq_reg_rot / _punti / _forma / _quad /
-       _slot / _lati / _fraz / _prog (le figure non si generano piu')
-   - ANALOGIA v1.5 (2 minuti, come Sequenza):
-       g_ana_meta        "4 minuti" -> "2 minuti" (IT/EN/ES)
-       nuova chiave      g_ana_hud_punti ("punti"/"points"/"puntos")
-   M5.4.7:
-   - SEQUENZA v1.3: g_seq_meta aggiornata a 2 MINUTI (IT/EN/ES),
-     di pari passo con TETTO_TEMPO_S = 120 nel gioco.
-   M5.4.6:
-   - SEQUENZA v1.2 (figure): aggiornati i testi dell'intro per
-     includere le figure geometriche (g_seq_intro_tit2,
-     g_seq_intro1/2/3, g_seq_meta, g_seq_domanda) e aggiunte le
-     8 chiavi della regola delle figure: g_seq_reg_rot / _punti /
-     _forma / _quad / _slot / _lati / _fraz / _prog (IT/EN/ES).
-   - ALLENAMENTO (seed libero): aggiunte le chiavi g_all_*
-     (titolo, esito, punti, pulsanti, esaurito).
-   - g_seq_desc aggiornata ("numeri o figure").
+   M5.4.9: btn_home ("Torna alla home" / "Back to home" /
+           "Volver al inicio") per il pulsante in fondo al responso.
+   M5.4.8: SEQUENZA v1.4 (solo numeri) e ANALOGIA v1.5 (2 minuti),
+           g_seq_hud_punti / g_ana_hud_punti.
+   M5.4.7: SEQUENZA v1.3: g_seq_meta a 2 MINUTI (IT/EN/ES).
+   M5.4.6: SEQUENZA v1.2 (figure): 8 chiavi g_seq_reg_* figure,
+           chiavi g_all_* allenamento, g_seq_desc aggiornata.
    M5.4.5: 7 chiavi della regola numerica di Sequenza.
    M5.4.4: chiavi di Sequenza e Analogia, 20 relazioni g_rel_*,
            REL_CHIAVI + SR(), EN e ES popolati.
@@ -129,7 +124,7 @@ const STRINGHE = {
     g_all_esaurito: "oggi hai finito",
 
     g_seq_nome: "La Sequenza",
-    g_seq_desc: "Trova la regola che lega la serie e scegli cosa viene dopo. 10 serie, 3 minuti, un solo errore tollerato.",
+    g_seq_desc: "Trova la regola che lega la serie e scegli cosa viene dopo. 10 serie tra numeri e figure, 3 minuti, un solo errore tollerato.",
     g_seq_teaser: "Domani cambia gioco: ti attende qualcosa che cresce a passi regolari…",
     g_ana_nome: "L'Analogia",
     g_ana_desc: "Completa la coppia: A sta a B come C sta a…? Primo colpo 100 punti, poi 70, poi 50.",
@@ -161,8 +156,8 @@ const STRINGHE = {
     g_st_sim_v: "vittoria col Guardiano, {v} vite residue",
     g_st_sim_m: "fermata all'ondata {n}",
 
-    /* --- Sequenza di numeri (v2.0: 10 serie · 3 minuti · 1 errore) --- */
-    g_seq_intro_tit2: "DI NUMERI",
+    /* --- Sequenza v2.1: numeri e figure · 10 serie · 3 minuti · 1 errore --- */
+    g_seq_intro_tit2: "DI NUMERI E FIGURE",
     g_seq_intro1: "Guarda la serie.",
     g_seq_intro2: "Trova la regola che la lega.",
     g_seq_intro3: "Scegli cosa viene dopo.",
@@ -194,14 +189,16 @@ const STRINGHE = {
     g_seq_reg_intrecciata: "due serie alternate (+{p} e +{q})",
     g_seq_reg_primi: "numeri primi",
 
-    /* --- Sequenza: regola delle figure (M5.4.6, inattive dal v1.4) --- */
+    /* --- Sequenza: regola delle figure (riattivate dal v2.1) ---
+       usate: _rot (fig_rot), _forma (fig_alt), _lati (fig_lati),
+       _fraz (fig_fraz). Inattive: _punti, _quad, _slot, _prog. */
     g_seq_reg_rot: "gira di {d}° a ogni passo",
     g_seq_reg_punti: "aggiunge {d} per volta",
-    g_seq_reg_forma: "le forme si ripetono in ciclo",
+    g_seq_reg_forma: "due forme si alternano",
     g_seq_reg_quad: "il quadrato cresce di {d}",
     g_seq_reg_slot: "avanza di uno slot in senso orario",
-    g_seq_reg_lati: "un lato in più a ogni passo",
-    g_seq_reg_fraz: "una fetta in più a ogni passo",
+    g_seq_reg_lati: "i lati in ciclo, al massimo 6",
+    g_seq_reg_fraz: "le fette in ciclo, da 2 a 5",
     g_seq_reg_prog: "cresce di {d} in più a ogni passo",
 
     /* --- Incastri (blocchi, 8x8, 3 minuti) — M5.5 --- */
@@ -335,7 +332,7 @@ const STRINGHE = {
     g_all_esaurito: "done for today",
 
     g_seq_nome: "The Sequence",
-    g_seq_desc: "Find the rule that links the series and pick what comes next. 10 series, 3 minutes, only one mistake allowed.",
+    g_seq_desc: "Find the rule that links the series and pick what comes next. 10 series mixing numbers and shapes, 3 minutes, only one mistake allowed.",
     g_seq_teaser: "Tomorrow the game changes: something that grows in regular steps awaits you…",
     g_ana_nome: "The Analogy",
     g_ana_desc: "Complete the pair: A is to B as C is to…? First shot 100 points, then 70, then 50.",
@@ -367,8 +364,8 @@ const STRINGHE = {
     g_st_sim_v: "victory over the Guardian, {v} lives left",
     g_st_sim_m: "stopped at wave {n}",
 
-    /* --- Number sequence (v2.0: 10 series · 3 minutes · 1 mistake) --- */
-    g_seq_intro_tit2: "OF NUMBERS",
+    /* --- Sequence v2.1: numbers and shapes · 10 series · 3 minutes · 1 mistake --- */
+    g_seq_intro_tit2: "OF NUMBERS AND SHAPES",
     g_seq_intro1: "Look at the series.",
     g_seq_intro2: "Find the rule that links it.",
     g_seq_intro3: "Pick what comes next.",
@@ -400,14 +397,16 @@ const STRINGHE = {
     g_seq_reg_intrecciata: "two interleaved series (+{p} and +{q})",
     g_seq_reg_primi: "prime numbers",
 
-    /* --- Sequence: shape rule (M5.4.6, unused since v1.4) --- */
+    /* --- Sequence: shape rule (active again since v2.1) ---
+       used: _rot (fig_rot), _forma (fig_alt), _lati (fig_lati),
+       _fraz (fig_fraz). Unused: _punti, _quad, _slot, _prog. */
     g_seq_reg_rot: "turns {d}° each step",
     g_seq_reg_punti: "adds {d} each time",
-    g_seq_reg_forma: "the shapes repeat in a cycle",
+    g_seq_reg_forma: "two shapes alternate",
     g_seq_reg_quad: "the square grows by {d}",
     g_seq_reg_slot: "one slot forward clockwise",
-    g_seq_reg_lati: "one more side each step",
-    g_seq_reg_fraz: "one more slice each step",
+    g_seq_reg_lati: "sides in a cycle, at most 6",
+    g_seq_reg_fraz: "slices in a cycle, from 2 to 5",
     g_seq_reg_prog: "grows by {d} more each step",
 
     /* --- Incastri (blocks, 8x8, 3 minutes) — M5.5 --- */
@@ -541,7 +540,7 @@ const STRINGHE = {
     g_all_esaurito: "hoy ya está",
 
     g_seq_nome: "La Secuencia",
-    g_seq_desc: "Encuentra la regla que une la serie y elige lo que viene después. 10 series, 3 minutos, solo un error permitido.",
+    g_seq_desc: "Encuentra la regla que une la serie y elige lo que viene después. 10 series entre números y figuras, 3 minutos, solo un error permitido.",
     g_seq_teaser: "Mañana cambia el juego: te espera algo que crece a pasos regulares…",
     g_ana_nome: "La Analogía",
     g_ana_desc: "Completa el par: A es a B como C es a…? Primer tiro 100 puntos, luego 70, luego 50.",
@@ -573,8 +572,8 @@ const STRINGHE = {
     g_st_sim_v: "victoria sobre el Guardián, {v} vidas restantes",
     g_st_sim_m: "detenido en la oleada {n}",
 
-    /* --- Secuencia de números (v2.0: 10 series · 3 minutos · 1 error) --- */
-    g_seq_intro_tit2: "DE NÚMEROS",
+    /* --- Secuencia v2.1: números y figuras · 10 series · 3 minutos · 1 error --- */
+    g_seq_intro_tit2: "DE NÚMEROS Y FIGURAS",
     g_seq_intro1: "Mira la serie.",
     g_seq_intro2: "Encuentra la regla que la une.",
     g_seq_intro3: "Elige lo que viene después.",
@@ -606,14 +605,16 @@ const STRINGHE = {
     g_seq_reg_intrecciata: "dos series intercaladas (+{p} y +{q})",
     g_seq_reg_primi: "números primos",
 
-    /* --- Secuencia: regla de las figuras (M5.4.6, sin uso desde v1.4) --- */
+    /* --- Secuencia: regla de las figuras (reactivadas desde v2.1) ---
+       usadas: _rot (fig_rot), _forma (fig_alt), _lati (fig_lati),
+       _fraz (fig_fraz). Sin uso: _punti, _quad, _slot, _prog. */
     g_seq_reg_rot: "gira {d}° en cada paso",
     g_seq_reg_punti: "añade {d} por vez",
-    g_seq_reg_forma: "las formas se repiten en ciclo",
+    g_seq_reg_forma: "dos formas se alternan",
     g_seq_reg_quad: "el cuadrado crece de {d}",
     g_seq_reg_slot: "avanza un hueco en sentido horario",
-    g_seq_reg_lati: "un lado más en cada paso",
-    g_seq_reg_fraz: "una porción más en cada paso",
+    g_seq_reg_lati: "los lados en ciclo, como máximo 6",
+    g_seq_reg_fraz: "las porciones en ciclo, de 2 a 5",
     g_seq_reg_prog: "crece {d} más en cada paso",
 
     /* --- Incastri (bloques, 8x8, 3 minutos) — M5.5 --- */
