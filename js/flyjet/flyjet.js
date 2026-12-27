@@ -1,7 +1,16 @@
 "use strict";
 /* ============================================================================
    CallYourShot — js/flyjet/flyjet.js
-   M4.1 v1.4.3 — Fly Jet (pallone aerostatico, seed deterministico)
+   M5.7 v1.4.4 — Fly Jet (pallone aerostatico, seed deterministico)
+   ----------------------------------------------------------------------------
+   NOVITA' v1.4.4 (M5.7 — fascia HUD a 30 px):
+   - TETTO_Y: 48 -> 60. Con la fascia CYS_HUD da 30 px il pallone al tetto
+     arrivava a y ~ 21 e sbucava sotto la fascia. Ora il bordo alto del
+     pallone (centro - 27) resta sempre sotto i 30 px.
+   - _disegnaHUD: rimossa la fascia scura manuale da 22 px ("rgba(38,32,66,
+     0.55)"), ormai ridondante: la fascia la disegna CYS_HUD.fascia (30 px).
+   NESSUNA modifica a fisica, punteggi, _generaOstacoliFinoA,
+   _generaMoneteFinoA, gen.rng, gen.rngMonete, FJ_infoPercorso.
    ----------------------------------------------------------------------------
    NOVITA' v1.4.3:
    - CIELO PIU' SCURO: gradiente #8FB8DA -> #B3D2E8 -> #E4D7B6 (era
@@ -45,7 +54,7 @@
      del percorso giocato.
    ----------------------------------------------------------------------------
    NOVITA' v1.4 (M5.4):
-   - HUD unica CYS_HUD: fascia 22 px (metri | barra avanzamento | monete+avanzamento)
+   - HUD unica CYS_HUD: fascia (metri | barra avanzamento | monete+avanzamento)
      e vite come pip in basso, coerente con gli altri giochi.
    - EFFETTI: oscillazione del pallone (pendolo legata a vy), scia del
      bruciatore proporzionale alla spinta, anello d'oro alla raccolta moneta,
@@ -150,7 +159,7 @@
     var W = FJ_CONFIG.LARGHEZZA, H = FJ_CONFIG.ALTEZZA;
     var PX = FJ_CONFIG.GIOCATORE_X;
     var SUOLO_Y = H - 46;              /* superficie del suolo */
-    var TETTO_Y = 48;                  /* limite alto (sotto la HUD: ci sta il pallone) */
+    var TETTO_Y = 60;                  /* M5.7: limite alto, il pallone resta sotto la fascia HUD (30 px) */
     var RAGGIO = FJ_CONFIG.RAGGIO_COLLISIONE;
 
     var seedN = (typeof seed === "number") ? seed : 42;
@@ -904,16 +913,10 @@
       ctx.textAlign = "left";
     }
 
-    /* HUD unica CYS_HUD: fascia 22 px (metri | avanzamento | monete) + vite */
+    /* HUD unica CYS_HUD: fascia 30 px (metri | avanzamento | monete) + vite */
     function _disegnaHUD() {
       if (!window.CYS_HUD) return;
-      /* cielo chiaro: una fascia scura semitrasparente tiene leggibile la HUD.
-         Se js/hud.js disegna gia' la propria fascia, questa riga e' innocua. */
-      ctx.save();
-      ctx.fillStyle = "rgba(38,32,66,0.55)";
-      ctx.fillRect(0, 0, W, 22);
-      ctx.restore();
-
+      /* M5.7: la fascia (30 px) la disegna CYS_HUD.fascia: via il velo manuale da 22 px */
       var z = CYS_HUD.fascia(ctx, W);
       var dm = Math.floor(S.distanzaPx / FJ_CONFIG.PX_PER_M);
       CYS_HUD.voce(ctx, z.xo, z.y, "metri", dm);
