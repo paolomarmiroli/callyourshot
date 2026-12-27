@@ -1,7 +1,11 @@
 /* ===================================================================
-   js/effetti.js — CYS_FX v1.0
+   js/effetti.js — CYS_FX v1.1 (M5.7)
    Effetti visivi condivisi per CallYourShot.
    Caricare dopo hud.js e prima di giochi.js.
+
+   M5.7: il canvas di sovrapposizione #cys-fx-layer ha border-radius: 12px,
+   come i canvas dei giochi: flash, onde e particelle non sporgono piu'
+   dagli angoli arrotondati.
 
    API:
      CYS_FX.flash(alpha, ms)         velo bianco (alpha 0.04–0.15)
@@ -58,7 +62,8 @@
     over = document.createElement('canvas');
     over.id = 'cys-fx-layer';
     over.setAttribute('aria-hidden', 'true');
-    over.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:80;';
+    /* M5.7: bordo arrotondato come i canvas dei giochi */
+    over.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:80;border-radius:12px;';
     document.body.appendChild(over);
     ctx = over.getContext('2d');
   }
@@ -341,7 +346,7 @@
     flash: flash, ripple: ripple, pop: pop, shake: shake, pulse: pulse,
     congela: congela, dt: dt, calore: calore, fondale: fondale, bolla: bolla,
     azzera: azzera, imposta: imposta, livello: function () { return livello; },
-    eRidotto: eRidotto, versione: '1.0'
+    eRidotto: eRidotto, versione: '1.1'
   };
   window.CYS_FX = API;
   window.H2_FX = API;
